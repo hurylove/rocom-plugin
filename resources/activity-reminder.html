@@ -49,7 +49,7 @@
 <body>
   <header class="header">
     <div class="heading"><h1>活动到期提醒</h1><span class="count">本次 {{reminder.items.length}} 项</span></div>
-    <div class="clock">{{if reminder.nowText}}<span>提醒时间 {{reminder.nowText}}</span>{{/if}}{{if reminder.updatedAt}}<span>缓存更新 {{reminder.updatedAt}}</span>{{/if}}</div>
+    <div class="clock">{{if reminder.nowText}}<span>提醒时间 {{reminder.nowText}}</span>{{/if}}{{if reminder.updatedAt}}<span>缓存采集 {{reminder.updatedAt}}</span>{{/if}}{{if reminder.sourceVersionText}}<span>Wiki登记版本 {{reminder.sourceVersionText}}</span>{{/if}}</div>
   </header>
   <main class="items">
     {{each reminder.items item}}

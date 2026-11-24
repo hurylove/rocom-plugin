@@ -7,13 +7,14 @@ import { collectStatus, statusText, formatChinaDateTime } from '../models/status
 
 function fixture({ updatedAt, active = 1, upcoming = 2, covers = 1, icons = 1, hatch = 1, deliveries = 2 } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rocom-status-'))
+  test.after?.(() => fs.rmSync(root, { recursive: true, force: true }))
   const dataRoot = path.join(root, 'data')
   fs.mkdirSync(dataRoot, { recursive: true })
   if (updatedAt) {
     fs.writeFileSync(path.join(dataRoot, 'activity_cache.json'), JSON.stringify({
       updatedAt,
-      active: Array.from({ length: active }, (_, i) => ({ id: i })),
-      upcoming: Array.from({ length: upcoming }, (_, i) => ({ id: 'u' + i }))
+      active: Array.from({ length: active }, (_, i) => ({ id: 'a'+i, title: '实际有限期活动', start: '2026-10-22 04:00', end: '2026-10-24 04:00' })),
+      upcoming: Array.from({ length: upcoming }, (_, i) => ({ id: 'u' + i, title: '真实未来活动', start: '2026-10-24 04:00', end: '2026-10-26 04:00' }))
     }))
   }
   for (const [dir, n] of [['activity_covers', covers], ['type_icons', icons], ['hatch_images', hatch]]) {
@@ -72,6 +73,7 @@ test('缓存接近过期时标记告警，超过 80% 阈值即 warn', () => {
 
 test('缓存缺失、目录缺失、git 失败时安全降级不抛错', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rocom-status-empty-'))
+  test.after?.(() => fs.rmSync(root, { recursive: true, force: true }))
   const data = collectStatus({ now, root, dataRoot: path.join(root, 'none'), proc, git: () => { throw new Error('no git') }, config: {} })
   const kv = (name, k) => data.sections.find((s) => s.name === name).items.find((i) => i.k === k)
   assert.equal(kv('版本与运行', 'Git 提交').v, '未知')
@@ -106,4 +108,17 @@ test('apps/status.js 结构符合加载器要求', async () => {
   assert.ok(help.includes('`#洛克状态`：查看插件运行状态'))
   const readme = fs.readFileSync(new URL('../README.md', import.meta.url), 'utf-8')
   assert.ok(readme.includes('`#洛克状态`'))
+})
+test('status filters ended activities, preserves unknown distinction and shows registry version',()=>{
+  const {root,dataRoot}=fixture({updatedAt:fresh.toISOString()})
+  fs.writeFileSync(path.join(dataRoot,'activity_cache.json'),JSON.stringify({updatedAt:fresh.toISOString(),source:{kind:'wiki-registry',dataVersionAt:'2026-10-01T00:00:00Z'},active:[{id:'old',title:'已结束',start:'2026-10-01 04:00',end:'2026-10-20 04:00'}],upcoming:[],pending:[{id:'unknown',title:'期限未知',start:'2026-10-01 04:00',end:null,timingUnknown:true}]}))
+  const data=collectStatus({now,root,dataRoot,proc,git})
+  const section=data.sections.find(s=>s.name==='数据缓存'),value=k=>section.items.find(i=>i.k===k).v
+  assert.equal(value('进行中活动'),'0 个');assert.equal(value('期限/参与条件待确认'),'1 个（不提醒）')
+  assert.ok(value('Wiki登记资料版本').includes('2026-10-01'));assert.ok(value('活动资料范围').includes('不代表游戏无活动'))
+})
+test('status distinguishes a damaged cache from a missing registry',()=>{
+  const {root,dataRoot}=fixture({updatedAt:fresh.toISOString()});fs.writeFileSync(path.join(dataRoot,'activity_cache.json'),'not json')
+  const data=collectStatus({now,root,dataRoot,proc,git});const notice=data.sections.find(s=>s.name==='数据缓存').items.find(i=>i.k==='活动资料范围').v
+  assert.ok(notice.includes('缓存损坏'))
 })

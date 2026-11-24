@@ -48,7 +48,7 @@ export async function renderActivityReminder(data) {
     return (await Puppeteer.screenshot('rocom_activity_reminder', {
       tplFile: templateDir + 'activity-reminder.html',
       saveId: 'activity-reminder',
-      reminder: { nowText: text(data.nowText), updatedAt: text(data.updatedAt), items },
+      reminder: { nowText: text(data.nowText), updatedAt: text(data.updatedAt), sourceVersionText: text(data.sourceVersionText), items },
       imgType: 'png',
       renderScale: config.renderScale / 100,
       fontUrl: pathToFileURL(templateDir + 'font/AlimamaFangYuanTiVF.ttf').href

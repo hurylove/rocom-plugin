@@ -3,10 +3,12 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createHash, randomUUID } from 'node:crypto'
+import { WIKI_USER_AGENT, wikiRequestUrl, wikiResponseHtml } from './wiki.js'
 
 const WIKI_BASE = 'https://wiki.biligame.com'
 const CATALOG_URL = WIKI_BASE + '/nrc/' + encodeURIComponent('技能图鉴')
 const TTL = 7 * 86400000
+const DETAIL_SCHEMA_VERSION = 2
 const DEFAULT_CACHE = fileURLToPath(new URL('../data/skill_dex/', import.meta.url))
 const SNAPSHOT = new URL('./skill-dex-data.json', import.meta.url)
 const inflight = new Map()
@@ -90,7 +92,7 @@ const icon = (node, base) => {
   const img = byTag(node, 'img')[0]
   return absolute(img?.attrs['data-src'] || img?.attrs.src, base)
 }
-const typeText = node => (label(node) || clean(byTag(node, 'img')[0]?.attrs.alt)).replace(/系$/, '')
+const typeText = node => (label(node) || clean(node?.attrs['aria-label'] || node?.attrs.title || byTag(node, 'img')[0]?.attrs.alt)).replace(/系$/, '')
 function pageUrl(root, fallback) {
   const meta = byTag(root, 'meta').find(node => node.attrs.property === 'og:url')
   const canonical = byTag(root, 'link').find(node => node.attrs.rel === 'canonical')
@@ -145,9 +147,96 @@ export function parseSkillCatalog(html, options = {}) {
   return result
 }
 
+function parseModernSkill(root, skill, options, base) {
+  const section = first(root, 'sd-s-page')
+  const summary = first(section, 'sd-s-summary')
+  const learning = first(section, 'sd-s-learners')
+  const stones = first(section, 'sd-s-stones')
+  if (!summary || [section, summary, learning, stones].some(node => node && !node.closed)) throw new Error('Incomplete skill detail markup')
+  const effect = first(summary, 'sd-s-description-text')
+  const values = new Map(all(summary, 'sd-s-stat').map(node => [label(first(node, 'sd-s-stat-label')), label(first(node, 'sd-s-stat-value'))]))
+  const sourceMap = { native: 'default', blood: 'blood', stone: 'stone', legendary: 'legendary' }
+  const parsed = {
+    ...skillFields(skill),
+    id: clean(section.attrs['data-sd-key']) || String(skill.id ?? ''),
+    name: label(first(summary, 'sd-s-name')),
+    type: typeText(first(first(summary, 'sd-s-tags'), 'sd-type')) || clean(section.attrs['data-sd-element']).replace(/系$/, ''),
+    category: typeText(first(summary, 'sd-s-category')),
+    power: values.get('威力') ?? '',
+    energy: values.get('能耗') ?? values.get('耗能') ?? '',
+    description: label(effect),
+    icon: icon(first(summary, 'sd-s-art'), base) || skill.icon || '',
+    url: absolute(skill.url || base, base),
+    relatedMechanics: unique(byTag(effect, 'a').map(node => {
+      const href = node.attrs.href || ''
+      const target = href.startsWith('#') ? select(section, item => item.attrs.id === href.slice(1))[0] : null
+      const url = target ? link(target, base) : href.startsWith('#') ? '' : absolute(href, base)
+      if (!label(node) || !url) throw new Error('Incomplete skill mechanic link')
+      return { name: label(node), url }
+    }), item => item.url),
+    stoneSources: [],
+    learners: { default: [], blood: [], stone: [] },
+    learningAvailable: !!learning,
+    learnerTotal: null,
+    fetchedAt: new Date(clock(options)).toISOString(),
+    schemaVersion: DETAIL_SCHEMA_VERSION,
+    stale: false
+  }
+  for (const row of all(stones, 'sd-s-stone')) {
+    const pet = first(row, 'sd-s-source-name')
+    const entry = { ...person(label(pet)), url: link(pet, base), icon: icon(first(row, 'sd-s-source-avatar'), base), condition: label(first(row, 'sd-s-source-topic')) }
+    if (!row.closed || !entry.name || !entry.url || !entry.condition) throw new Error('Incomplete skill stone source')
+    parsed.stoneSources.push(entry)
+  }
+  parsed.stoneSources = unique(parsed.stoneSources, item => item.url + '\0' + item.displayName + '\0' + item.condition)
+  if (learning) {
+    const forms = []
+    const filters = new Map(all(learning, 'sd-s-filter').map(node => [node.attrs['data-sd-s-method'], label(first(node, 'sd-s-filter-count'))]))
+    for (const method of filters.keys()) {
+      if (method === 'all') continue
+      if (!Object.hasOwn(sourceMap, method)) throw new Error('Incomplete skill learning source')
+      parsed.learners[sourceMap[method]] ||= []
+    }
+    for (const card of all(learning, 'sd-s-learner')) {
+      const methods = [...new Set(clean(card.attrs['data-sd-s-methods']).split(/[|,\s]+/).filter(Boolean))]
+      const pet = first(card, 'sd-s-learner-name')
+      const entry = {
+        ...person(label(pet), label(first(card, 'sd-s-learner-form'))),
+        number: label(first(card, 'sd-s-learner-number')).replace(/^NO\.?\s*/i, ''),
+        url: link(pet, base),
+        icon: icon(first(card, 'sd-s-avatar'), base),
+        types: [...new Set(all(first(card, 'sd-s-learner-types'), 'sd-s-type-icon').map(typeText).filter(Boolean))]
+      }
+      if (!card.closed || !entry.name || !entry.url || !methods.length) throw new Error('Incomplete skill learner')
+      forms.push(entry)
+      for (const method of methods) {
+        if (!Object.hasOwn(sourceMap, method) || !filters.has(method)) throw new Error('Incomplete skill learning source')
+        const source = sourceMap[method]
+        const methodLabel = all(card, 'sd-s-method-label').find(node => node.attrs['data-sd-s-label'] === method)
+        const level = label(methodLabel).match(/^(?:Lv\.?\s*)?(\d+)(?:\s*级)?$/i)?.[1] || ''
+        parsed.learners[source] ||= []
+        parsed.learners[source].push({ ...entry, level, source })
+      }
+    }
+    for (const source of Object.keys(parsed.learners)) parsed.learners[source] = unique(parsed.learners[source], item => item.url + '\0' + item.displayName + '\0' + item.source)
+    parsed.learnerTotal = unique(forms, item => item.url + '\0' + item.displayName).length
+    const result = label(first(learning, 'sd-s-result')).match(/(\d+)\s*\/\s*(\d+)/)
+    const note = label(first(learning, 'sd-s-section-note')).match(/^(\d+)\s*个形态$/)
+    if (!/^\d+$/.test(filters.get('all') || '') || Number(filters.get('all')) !== parsed.learnerTotal ||
+      !result || Number(result[1]) !== parsed.learnerTotal || Number(result[2]) !== parsed.learnerTotal ||
+      (note && Number(note[1]) !== parsed.learnerTotal) ||
+      Object.keys(sourceMap).filter(method => Object.hasOwn(parsed.learners, sourceMap[method])).some(method =>
+        !/^\d+$/.test(filters.get(method) || '') || Number(filters.get(method)) !== parsed.learners[sourceMap[method]].length)) {
+      throw new Error('Incomplete skill learner counts')
+    }
+  }
+  if (!validSkill(parsed) || (skill.name && norm(parsed.name) !== norm(skill.name))) throw new Error('Invalid or empty skill detail')
+  return parsed
+}
 export function parseSkillDetail(html, skill = {}, options = {}) {
   const root = tree(html)
   const base = options.baseUrl || pageUrl(root, skill.url || CATALOG_URL)
+  if (first(root, 'sd-s-page')) return parseModernSkill(root, skill, options, base)
   const detailSection = first(root, 'nrc-skill-detail')
   const learningSection = first(root, 'nrc-skill-learners')
   const sourceSection = first(root, 'nrc-skill-source-section')
@@ -167,6 +256,7 @@ export function parseSkillDetail(html, skill = {}, options = {}) {
     stoneSources: [],
     learners: { default: [], blood: [], stone: [] },
     learningAvailable: !!learningSection,
+    schemaVersion: DETAIL_SCHEMA_VERSION,
     fetchedAt: new Date(clock(options)).toISOString(),
     stale: false
   }
@@ -198,7 +288,8 @@ export function parseSkillDetail(html, skill = {}, options = {}) {
     if (!entry.name || !entry.url) throw new Error('Incomplete skill learner')
     parsed.learners[source].push(entry)
   }
-  for (const source of Object.keys(parsed.learners)) parsed.learners[source] = unique(parsed.learners[source], item => item.url + '\0' + item.source)
+  for (const source of Object.keys(parsed.learners)) parsed.learners[source] = unique(parsed.learners[source], item => item.url + '\0' + item.displayName + '\0' + item.source)
+  parsed.learnerTotal = learningSection ? unique(Object.values(parsed.learners).flat(), item => item.url + '\0' + item.displayName).length : null
   const total = first(root, 'nrc-skill-total')
   const filters = all(root, 'nrc-skill-source-filter')
   if (total || filters.length) {
@@ -242,9 +333,14 @@ const validSkill = skill => !!skill && ['id', 'name', 'type', 'category', 'power
 const validTime = value => typeof value === 'string' && Number.isFinite(Date.parse(value))
 const validCatalog = data => !!data && validTime(data.fetchedAt) && Array.isArray(data.skills) && data.skills.length > 0 && data.skills.every(validSkill)
 function validDetail(data, skill) {
-  return validSkill(data) && validTime(data.fetchedAt) && data.url === skill.url && (!skill.name || norm(data.name) === norm(skill.name)) &&
+  if (!(validSkill(data) && validTime(data.fetchedAt) && data.url === skill.url && (!skill.name || norm(data.name) === norm(skill.name)) &&
     typeof data.learningAvailable === 'boolean' && Array.isArray(data.relatedMechanics) && Array.isArray(data.stoneSources) &&
-    ['default', 'blood', 'stone'].every(source => Array.isArray(data.learners?.[source]) && data.learners[source].every(item => item && item.source === source && typeof item.url === 'string' && item.url && typeof item.displayName === 'string' && typeof item.level === 'string'))
+    ['default', 'blood', 'stone'].every(source => Array.isArray(data.learners?.[source])) &&
+    Object.entries(data.learners).every(([source, entries]) => ['default', 'blood', 'stone', 'legendary'].includes(source) && Array.isArray(entries) && entries.every(item => item && item.source === source && typeof item.url === 'string' && item.url && typeof item.displayName === 'string' && typeof item.level === 'string')))) return false
+  if (data.schemaVersion !== DETAIL_SCHEMA_VERSION && data.learnerTotal == null) return true
+  const forms = unique(Object.values(data.learners).flat(), item => item.url + '\0' + item.displayName)
+  if (!data.learningAvailable) return Object.hasOwn(data, 'learnerTotal') && data.learnerTotal === null && forms.length === 0
+  return Number.isInteger(data.learnerTotal) && data.learnerTotal >= 0 && forms.length === data.learnerTotal
 }
 function fresh(data, now) {
   const age = now - Date.parse(data.fetchedAt)
@@ -314,7 +410,7 @@ async function request(url, options, binary = false) {
     timer = setTimeout(() => { controller.abort(); reject(new Error('Skill request timed out')) }, timeout)
   })
   const work = async () => {
-    const response = await fetcher(url, { signal: controller.signal, redirect: 'error', headers: { 'User-Agent': 'rocom-plugin skill-dex', Accept: binary ? 'image/png,image/jpeg,image/gif,image/webp' : 'text/html' } })
+    const response = await fetcher(binary ? url : wikiRequestUrl(url), { signal: controller.signal, redirect: 'error', headers: { 'User-Agent': binary ? 'rocom-plugin skill-dex' : WIKI_USER_AGENT, Accept: binary ? 'image/png,image/jpeg,image/gif,image/webp' : 'application/json' } })
     if (!response?.ok) throw new Error('HTTP ' + (response?.status ?? 'error'))
     const validate = binary ? trustedImage : trustedPage
     if (response.redirected || (response.url && !validate(response.url))) throw new Error('Untrusted response URL')
@@ -322,7 +418,8 @@ async function request(url, options, binary = false) {
       const type = response.headers?.get?.('content-type')?.split(';')[0].trim().toLowerCase()
       if (type && !['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/octet-stream'].includes(type)) throw new Error('Unsupported image type')
     }
-    return readBody(response, binary ? 5 * 1024 * 1024 : 10 * 1024 * 1024, binary)
+    const body = await readBody(response, binary ? 5 * 1024 * 1024 : 10 * 1024 * 1024, binary)
+    return binary ? body : wikiResponseHtml(body, url)
   }
   try { return await Promise.race([work(), expired]) }
   finally { clearTimeout(timer); controller.abort() }
@@ -356,7 +453,7 @@ export async function getSkillDetail(skill, options = {}) {
   const file = path.join(cacheRoot(options), 'details', digest(skill.url) + '.json')
   const saved = await readJson(file)
   const old = validDetail(saved, skill) ? saved : null
-  if (old && !options.forceRefresh && !options.refresh && fresh(old, clock(options))) return { ...old, stale: false }
+  if (old?.schemaVersion === DETAIL_SCHEMA_VERSION && !options.forceRefresh && !options.refresh && fresh(old, clock(options))) return { ...old, stale: false }
   const fetcher = options.fetcher || globalThis.fetch
   const key = 'detail:' + file + ':' + fetcherId(fetcher)
   const result = await merged(key, async () => {

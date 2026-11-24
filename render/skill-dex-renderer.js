@@ -2,18 +2,19 @@ import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { templateDir } from '../components/paths.js'
 
-const METHODS = [['default', '自学'], ['blood', '血脉'], ['stone', '技能石']]
+const METHODS = { default: '自学', blood: '血脉', stone: '技能石', legendary: '传说' }
 const text = (value, fallback = '') => value == null || String(value).trim() === '' ? fallback : String(value).trim()
 const list = (value) => Array.isArray(value) ? value : []
 const displayName = (pet) => text(pet.displayName) || text(pet.name, '名称未提供') + (pet.formLabel ? '（' + pet.formLabel + '）' : '')
 
 export function buildSkillPages(detail, pageSize = Infinity) {
   if (pageSize !== Infinity && (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 60)) throw new RangeError('每页条数须为正整数或 Infinity')
-  const all = METHODS.flatMap(([source]) => list(detail.learners?.[source]).map(pet => ({
+  const methods = [...new Set(['default', 'blood', 'stone', ...Object.keys(detail.learners || {})])].map(source => [source, METHODS[source] || source])
+  const all = methods.flatMap(([source]) => list(detail.learners?.[source]).map(pet => ({
     displayName: displayName(pet), number: text(pet.number, '—'), icon: text(pet.icon),
     types: list(pet.types).join('/'), level: text(pet.level) ? (/^\d+$/.test(text(pet.level)) ? 'Lv.' + pet.level : text(pet.level)) : '', source
   })))
-  const counts = Object.fromEntries(METHODS.map(([key]) => [key, list(detail.learners?.[key]).length]))
+  const counts = Object.fromEntries(methods.map(([key]) => [key, list(detail.learners?.[key]).length]))
   const pageCount = Math.max(1, Math.ceil(all.length / pageSize))
   const stamp = new Date(detail.fetchedAt)
   const base = {
@@ -23,13 +24,14 @@ export function buildSkillPages(detail, pageSize = Infinity) {
     relatedMechanics: list(detail.relatedMechanics).map(item => ({ name: text(item.name), url: text(item.url) })),
     stoneSources: list(detail.stoneSources).map(pet => ({ displayName: displayName(pet), icon: text(pet.icon), condition: text(pet.condition, '获取条件未提供') })),
     learningAvailable: detail.learningAvailable === true, total: all.length, counts, stale: detail.stale === true,
+    learnerTotal: Number.isInteger(detail.learnerTotal) && detail.learnerTotal >= 0 ? detail.learnerTotal : null,
     fetchedAt: Number.isNaN(stamp.getTime()) ? '时间未提供' : stamp.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }),
     fontUrl: pathToFileURL(templateDir + 'font/AlimamaFangYuanTiVF.ttf').href,
     renderScale: 1, pageCount
   }
   return Array.from({ length: pageCount }, (_, index) => {
     const items = all.slice(index * pageSize, (index + 1) * pageSize)
-    const groups = METHODS.map(([source, label]) => ({ source, label, total: counts[source], items: items.filter(pet => pet.source === source) }))
+    const groups = methods.map(([source, label]) => ({ source, label, total: counts[source], items: items.filter(pet => pet.source === source) }))
       .filter(group => group.items.length || (index === 0 && group.total === 0 && base.learningAvailable))
     return { ...base, groups, pageNumber: index + 1, shown: items.length, firstPage: index === 0 }
   })

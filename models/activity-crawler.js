@@ -1,52 +1,116 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { pathToFileURL } from 'node:url'
-import { dataDir, log } from '../components/index.js'
+import { pathToFileURL, fileURLToPath } from 'node:url'
+import { dataDir } from '../components/paths.js'
+import log from '../components/logger.js'
+import { readActivityRegistry, classifyActivityRecords, projectActivityOverview, resolveActivityCoverUrls, requestActivityImage, isActivityImageBuffer, isTrustedActivityImageUrl } from './activity-wiki.js'
 
-const WIKI_URL = 'https://wiki.biligame.com/nrc/%E6%B4%BB%E5%8A%A8%E6%A1%A3%E6%A1%88'
-const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+const CATEGORY = { gifts: '签到与福利', pets: '精灵与探索', challenge: '对战与试炼', fashion: '时装与摄影', events: '节庆与日常' }
+const updates = new Map()
+const failures = new Map()
+const report = (level, ...args) => { if (typeof globalThis.logger !== 'undefined') { try { log[level]?.(...args) } catch {} } }
+const currentTime = value => new Date(typeof value === 'function' ? value() : value ?? Date.now())
+const message = error => String(error?.message || error).replace(new RegExp("\\s+", "g"), " ").slice(0,300)
+const cachePaths = root => ({ cache: path.join(path.resolve(root || dataDir), 'activity_cache.json'), covers: path.join(path.resolve(root || dataDir), 'activity_covers') })
 
-const COVERS_DIR = path.join(dataDir, 'activity_covers')
-const CACHE_FILE = path.join(dataDir, 'activity_cache.json')
-
-const CATEGORY = {
-  gifts: '签到与福利',
-  pets: '精灵与探索',
-  challenge: '对战与试炼',
-  fashion: '时装与摄影',
-  events: '节庆与日常'
-}
-
-function ensureDirs() {
-  if (!fs.existsSync(COVERS_DIR)) {
-    fs.mkdirSync(COVERS_DIR, { recursive: true })
-  }
-}
-
-/** 下载单个图片并保存到本地 */
-async function downloadImage(url, savePath) {
+function atomicJson(file, data, io) {
+  const serialized = JSON.stringify(data, null, 2)
+  if (Buffer.byteLength(serialized) > 8 * 1024 * 1024) throw new Error('活动缓存超过大小限制')
+  io.mkdirSync(path.dirname(file), { recursive: true })
+  const temporary = file + '.' + crypto.randomUUID() + '.tmp'
   try {
-    if (fs.existsSync(savePath) && fs.statSync(savePath).size > 1000) {
-      return true
+    io.writeFileSync(temporary, serialized, { encoding: 'utf8', flag: 'wx' })
+    io.renameSync(temporary, file)
+  } finally { if (io.existsSync(temporary)) io.unlinkSync(temporary) }
+}
+function readCache(file, io, limit = 8 * 1024 * 1024) {
+  if (!io.existsSync(file)) return { data: null, reason: 'missing' }
+  try {
+    if (io.statSync(file).size > limit) throw new Error('缓存超过大小限制')
+    return { data: JSON.parse(io.readFileSync(file, 'utf8')), reason: 'ok' }
+  } catch { return { data: null, reason: 'corrupt' } }
+}
+function cachedCover(value, covers, io) {
+  if (typeof value !== 'string') return ''
+  if (!value.startsWith('file:')) return isTrustedActivityImageUrl(value) ? value : ''
+  try {
+    const url = new URL(value)
+    if (url.hostname && url.hostname !== 'localhost' || url.search || url.hash) return ''
+    const file = io.realpathSync(fileURLToPath(url)), root = io.realpathSync(covers), relative = path.relative(root, file)
+    if (path.isAbsolute(relative) || relative.startsWith('..' + path.sep) || !io.statSync(file).isFile()) return ''
+    return pathToFileURL(file).href
+  } catch { return '' }
+}
+export function getLocalActivityOverview({ dataRoot = dataDir, now = new Date(), cacheMaxAgeHours = 48, fsImpl = fs } = {}) {
+  const paths = cachePaths(dataRoot), cached = readCache(paths.cache, fsImpl)
+  const view = projectActivityOverview(cached.data, { now: currentTime(now), cacheMaxAgeHours, reason: cached.reason, lastError: failures.get(paths.cache) })
+  for (const row of [...view.active, ...view.upcoming, ...view.pending]) row.cover = cachedCover(row.cover, paths.covers, fsImpl) || (isTrustedActivityImageUrl(row.coverUrl) ? row.coverUrl : '')
+  return view
+}
+export function updateActivityData(options = {}) {
+  const paths = cachePaths(options.dataRoot)
+  if (updates.has(paths.cache)) return updates.get(paths.cache)
+  const task = Promise.resolve().then(() => performUpdate(options, paths)).finally(() => updates.delete(paths.cache))
+  updates.set(paths.cache, task)
+  return task
+}
+async function performUpdate(options, paths) {
+  const io = options.fsImpl || fs
+  report('i', '[rocom] 正在获取Wiki活动登记资料...')
+  try {
+    const source = await readActivityRegistry({ ...options, now: currentTime(options.now) })
+    const selected = [...source.active, ...source.upcoming, ...source.pending]
+    const warnings = [], old = readCache(paths.cache, io).data
+    const previousView = projectActivityOverview(old, { now: currentTime(options.now) })
+    const previous = new Map((previousView.available ? [...previousView.active, ...previousView.upcoming, ...previousView.pending] : []).map(row => [row.id, row]))
+    let urls = new Map()
+    try { urls = await resolveActivityCoverUrls(selected, options) } catch (error) { warnings.push('封面文件查询失败：' + message(error) + '；活动资料仍可查看。') }
+    let imageCount = 0
+    const queue = [...selected]
+    async function downloadNext() {
+      while (queue.length) {
+        const row = queue.shift(), url = urls.get(row.coverFile)
+        if (!url) {
+          const earlier = previous.get(row.id)
+          if (earlier?.coverFile === row.coverFile) { row.cover = cachedCover(earlier.cover, paths.covers, io); row.coverUrl = isTrustedActivityImageUrl(earlier.coverUrl) ? earlier.coverUrl : '' }
+          continue
+        }
+        row.coverUrl = url; row.cover = url
+        const urlExt = path.extname(new URL(url).pathname)
+        const ext = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp'].includes(urlExt.toLowerCase()) ? urlExt : path.extname(row.coverFile)
+        const hash = crypto.createHash('sha256').update(url).digest('hex').slice(0,16)
+        const file = path.join(paths.covers, row.id + '_' + hash + ext)
+        let temporary
+        try {
+          if (io.existsSync(file) && io.statSync(file).size >= 32 && io.statSync(file).size <= (options.maxImageBytes || 8 * 1024 * 1024) && isActivityImageBuffer(io.readFileSync(file))) { row.cover = pathToFileURL(file).href; imageCount++; continue }
+          const image = await requestActivityImage(url, { ...options, timeoutMs: options.imageTimeoutMs || 15000, maxResponseBytes: options.maxImageBytes || 8 * 1024 * 1024 })
+          io.mkdirSync(paths.covers, { recursive: true })
+          temporary = file + '.' + crypto.randomUUID() + '.tmp'
+          io.writeFileSync(temporary, image, { flag: 'wx' }); io.renameSync(temporary, file)
+          row.cover = pathToFileURL(file).href; imageCount++
+        } catch (error) {
+          if (message(error).includes('不可信')) { row.cover = ''; row.coverUrl = ''; warnings.push('封面下载安全校验失败：' + row.title + '，已禁用该图片。') }
+          else warnings.push('封面下载失败：' + row.title + '（' + message(error) + '），保留可信网络图片。')
+        }
+        finally { if (temporary && io.existsSync(temporary)) io.unlinkSync(temporary) }
+      }
     }
-    const res = await fetch(url, {
-      headers: { 'User-Agent': UA, 'Referer': 'https://wiki.biligame.com/' },
-      signal: AbortSignal.timeout(15000)
-    })
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    const arrayBuffer = await res.arrayBuffer()
-    const buffer = Buffer.from(arrayBuffer)
-    if (buffer.length < 500) throw new Error('File too small')
-    fs.writeFileSync(savePath, buffer)
-    return true
-  } catch (err) {
-    log.w(`[rocom] 下载活动图片失败: ${url} - ${err.message}`)
-    return false
+    await Promise.all(Array.from({ length: Math.min(3, queue.length) }, downloadNext))
+    const now = currentTime(options.now), classified = classifyActivityRecords(source.records, now)
+    const cache = { schemaVersion: 2, updatedAt: now.toISOString(), source: source.source, records: source.records, ...classified, warnings, imageCount }
+    atomicJson(paths.cache, cache, io)
+    failures.delete(paths.cache)
+    const view = projectActivityOverview(cache, { now, cacheMaxAgeHours: options.cacheMaxAgeHours })
+    report('i', `[rocom] Wiki登记${source.source.registeredCount}条：进行中${view.totalActive}，即将开启${view.totalUpcoming}，待确认${view.totalPending}；本地封面${imageCount}`)
+    return view
+  } catch (error) {
+    failures.set(paths.cache, message(error))
+    report('e', '[rocom] 活动登记更新失败：', message(error))
+    return null
   }
 }
 
-/** 从 Wiki HTML 解析活动列表 */
 export function parseActivitiesFromHtml(html, now = new Date()) {
   const attr = (s, n) => (s.match(new RegExp('(?:^|\\s)' + n + '="([^"]*)"')) || [])[1] || ''
   const cardRe = /<div class="nrc-activity-card"([^>]*)>([\s\S]*?)(?=<div class="nrc-activity-card"|<div class="nrc-activities-end|<script|$)/g
@@ -62,7 +126,7 @@ export function parseActivitiesFromHtml(html, now = new Date()) {
 
     const startDate = new Date(start.replace(' ', 'T') + '+08:00')
     const endDate = new Date(end.replace(' ', 'T') + '+08:00')
-    if (now > endDate) continue // 已经结束的过滤掉
+    if (!Number.isFinite(startDate.getTime()) || !Number.isFinite(endDate.getTime()) || endDate <= startDate || now >= endDate) continue
 
     // 优先提取 1280px / 960px 高清图，若无则使用常规 cover
     let cover = ''
@@ -111,99 +175,4 @@ export function parseActivitiesFromHtml(html, now = new Date()) {
     active: activeList,
     upcoming: upcomingList
   }
-}
-
-/** 执行活动数据更新并下载图片到本地缓存 */
-export async function updateActivityData() {
-  ensureDirs()
-  log.i('[rocom] 正在更新活动档案数据...')
-  try {
-    const res = await fetch(WIKI_URL, {
-      headers: { 'User-Agent': UA },
-      signal: AbortSignal.timeout(30000)
-    })
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    const html = await res.text()
-
-    const parsed = parseActivitiesFromHtml(html)
-
-    // 并发/排队下载所有封面
-    const allActivities = [...parsed.active, ...parsed.upcoming]
-    let downloadCount = 0
-
-    for (const act of allActivities) {
-      if (!act.coverUrl) continue
-      const ext = path.extname(new URL(act.coverUrl).pathname) || '.png'
-      const hash = crypto.createHash('md5').update(act.coverUrl).digest('hex').slice(0, 12)
-      const fileName = `${act.id || 'act'}_${hash}${ext}`
-      const localFilePath = path.join(COVERS_DIR, fileName)
-
-      const ok = await downloadImage(act.coverUrl, localFilePath)
-      if (ok) {
-        act.localCover = pathToFileURL(localFilePath).href
-        downloadCount++
-      } else {
-        // 兜底保留原网络地址
-        act.localCover = act.coverUrl
-      }
-    }
-
-    const cacheData = {
-      updatedAt: new Date().toISOString(),
-      totalActive: parsed.totalActive,
-      totalUpcoming: parsed.totalUpcoming,
-      active: parsed.active.map(a => ({
-        id: a.id,
-        title: a.title,
-        category: a.category,
-        start: a.start,
-        end: a.end,
-        rewards: a.rewards,
-        cover: a.localCover || a.coverUrl
-      })),
-      upcoming: parsed.upcoming.map(a => ({
-        id: a.id,
-        title: a.title,
-        category: a.category,
-        start: a.start,
-        end: a.end,
-        rewards: a.rewards,
-        cover: a.localCover || a.coverUrl
-      }))
-    }
-
-    fs.writeFileSync(CACHE_FILE, JSON.stringify(cacheData, null, 2), 'utf-8')
-    log.i(`[rocom] 活动档案更新完成：进行中 ${cacheData.totalActive} 个，即将开启 ${cacheData.totalUpcoming} 个，下载/核验图片 ${downloadCount} 张`)
-    return cacheData
-  } catch (err) {
-    log.e('[rocom] 活动档案抓取失败：', err.message)
-    return null
-  }
-}
-
-/** 获取当前活动总览数据（优先读本地缓存，无缓存时尝试抓取，再无时退回静态内置） */
-export function getLocalActivityOverview() {
-  ensureDirs()
-  if (fs.existsSync(CACHE_FILE)) {
-    try {
-      const data = JSON.parse(fs.readFileSync(CACHE_FILE, 'utf-8'))
-      // 检查 localCover 对应的本地文件是否存在，如果是 file:// 转换检查
-      for (const list of [data.active, data.upcoming]) {
-        for (const item of (list || [])) {
-          if (item.cover && item.cover.startsWith('file://')) {
-            try {
-              const filePath = new URL(item.cover)
-              if (!fs.existsSync(filePath)) {
-                // 如果本地文件丢了，允许保持原样或等定时任务补全
-              }
-            } catch {}
-          }
-        }
-      }
-      return data
-    } catch (e) {
-      log.w('[rocom] 读取活动缓存异常，准备回退:', e.message)
-    }
-  }
-  return null
 }

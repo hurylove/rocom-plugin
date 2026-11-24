@@ -29,7 +29,7 @@ const source = (filename) => fs.readFileSync(path.join(root, filename), 'utf8')
 /** 每个用例独立的临时目录，绝不触碰仓库里的 data/ 与 config/。 */
 function tempDir(prefix = 'rocom-core-') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
-  test.after?.(() => {})
+  test.after?.(() => fs.rmSync(dir, { recursive: true, force: true }))
   return dir
 }
 
@@ -684,4 +684,28 @@ test('E10 新订阅的群立即补发当前阶段，不影响老群的送达记�
   assert.equal(second.sent, 1, '只有新订阅的群需要补发')
   assert.deepEqual(sends, ['111', '222'])
   assert.equal(Object.keys(readState(statePath).deliveries).length, 2)
+})
+test('unknown deadline metadata never selects a reminder, even with conflicting cached endAt', () => {
+  const unknown = normalized({ end: at(5).toISOString() })
+  unknown.timingUnknown = true
+  assert.equal(selectDueReminderItems({ activities: [unknown], now: at(0), groupId: 'audit' }).length, 0)
+})
+
+test('cache preserves exact validated ISO seconds and reports unknown records separately', () => {
+  const dir = tempDir()
+  const cachePath = writeCache(dir, { active: [activity({ start: '2026-05-19 08:00', startAt: '2026-05-19T00:00:00.000Z', end: '2026-05-20 14:00', endAt: '2026-05-20T06:00:59.000Z' })], upcoming: [] })
+  const raw = JSON.parse(fs.readFileSync(cachePath, 'utf8'))
+  raw.pending = [{ id: 'unknown', title: '资格未知', start: '2026-05-01 04:00', end: null, timingUnknown: true }]
+  raw.source = { dataVersionAt: '2026-05-19T00:00:00.000Z' }
+  fs.writeFileSync(cachePath, JSON.stringify(raw))
+  const cache = readActivityReminderCache({ cachePath, now: at(0) })
+  assert.equal(cache.pendingCount, 1)
+  assert.equal(cache.activities[0].endAt, '2026-05-20T06:00:59.000Z')
+  const due = selectDueReminderItems({ activities: cache.activities, now: at(0), groupId: 'audit' })
+  assert.equal(due[0].item.hoursBefore, 24)
+  assert.equal(selectDueReminderItems({ activities: cache.activities, now: at(1), groupId: 'audit' })[0].item.hoursBefore, 6)
+})
+test('corrupt ISO cache collection dates are rejected rather than normalized to a fresh day',()=>{
+  const dir=tempDir(),cachePath=writeCache(dir,{updatedAt:'2026-02-30T00:00:00Z'})
+  assert.equal(readActivityReminderCache({cachePath,now:new Date('2026-03-02T01:00:00Z')}).reason,'updatedAt')
 })

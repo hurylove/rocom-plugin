@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execSync } from 'node:child_process'
 import { pluginDir, dataDir } from '../components/paths.js'
+import { projectActivityOverview } from './activity-wiki.js'
 
 const CHINA_MS = 8 * 3600 * 1000
 const pad = (n) => String(n).padStart(2, '0')
@@ -38,6 +39,7 @@ function dirStats(dir) {
 
 function readJson(file) {
   try {
+    if (fs.statSync(file).size > 8 * 1024 * 1024) return null
     return JSON.parse(fs.readFileSync(file, 'utf-8'))
   } catch {
     return null
@@ -70,11 +72,6 @@ function defaultGit(root) {
   return { short, subject, branch: branch || '—' }
 }
 
-const count = (value) => {
-  const list = Array.isArray(value) ? value : []
-  return list.length
-}
-
 const list = (value) => (Array.isArray(value) ? value : []).map((v) => String(v ?? '').trim()).filter(Boolean)
 
 /**
@@ -100,18 +97,13 @@ export function collectStatus({
   let updatedAtText = '未找到'
   let ageText = '—'
   let ageHours = Infinity
-  let activeCount = 0
-  let upcomingCount = 0
-  if (cache && typeof cache.updatedAt === 'string') {
-    const updated = Date.parse(cache.updatedAt)
-    if (Number.isFinite(updated)) {
-      updatedAtText = formatChinaDateTime(new Date(updated))
-      ageHours = Math.max(0, (now.getTime() - updated) / 3600000)
-      ageText = ageHours.toFixed(1) + ' 小时前'
-    }
-    activeCount = count(cache.active)
-    upcomingCount = count(cache.upcoming)
-  }
+  const activity = projectActivityOverview(cache, { now, cacheMaxAgeHours: cacheMaxAge, reason: cache === null && fs.existsSync(path.join(dataRoot, 'activity_cache.json')) ? 'corrupt' : 'missing' })
+  const activeCount = activity.totalActive, upcomingCount = activity.totalUpcoming
+  if (activity.available) {
+    updatedAtText = activity.collectedAtText
+    ageHours = activity.ageHours
+    ageText = ageHours.toFixed(1) + ' 小时前'
+  } else if (activity.reason !== 'missing') updatedAtText = '不可用（缓存格式或时间异常）'
   const cacheStale = ageHours >= cacheMaxAge * 0.8
 
   const covers = dirStats(path.join(dataRoot, 'activity_covers'))
@@ -142,6 +134,9 @@ export function collectStatus({
         { k: '缓存年龄', v: ageText, warn: cacheStale },
         { k: '进行中活动', v: activeCount + ' 个' },
         { k: '即将开始活动', v: upcomingCount + ' 个' },
+        { k: '期限/参与条件待确认', v: activity.totalPending + ' 个（不提醒）' },
+        { k: 'Wiki登记资料版本', v: activity.sourceVersionText },
+        { k: '活动资料范围', v: activity.notice || '仅Wiki已登记有限期活动；资格以游戏内为准', warn: !activity.available || activity.dataStatus === 'partial' },
         { k: '活动封面', v: covers.ok ? `${covers.count} 张 · ${covers.sizeText}` : '未缓存' },
         { k: '属性图标', v: icons.ok ? `${icons.count} 张 · ${icons.sizeText}` : '未缓存' },
         { k: '孵蛋图缓存', v: hatch.ok ? `${hatch.count} 张 · ${hatch.sizeText}` : '未缓存' },

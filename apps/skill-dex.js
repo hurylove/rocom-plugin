@@ -3,7 +3,7 @@ import { getSkillCatalog, searchSkills, findSkill, getSkillDetail } from '../mod
 import { renderSkillDex } from '../render/skill-dex-renderer.js'
 
 const TEXT_LIMIT = 1800
-const LEARNING_SOURCES = { default: '自学', blood: '血脉', stone: '技能石' }
+const LEARNING_SOURCES = { default: '自学', blood: '血脉', stone: '技能石', legendary: '传说' }
 const USAGE = [
   '【技能图鉴】',
   '· #技能 <名称>：查看属性、威力、耗能、效果、技能石获取与全部可学习精灵形态',
@@ -137,7 +137,9 @@ export class RocomSkillDex extends BaseApp {
     }
     if (!detail.stoneSources?.length) lines.push('暂无记录')
     if (detail.learningAvailable === false) lines.push('该页面暂未提供学习数据（不表示没有可学习精灵）。')
-    for (const [key, label] of Object.entries(LEARNING_SOURCES)) {
+    if (Number.isInteger(detail.learnerTotal)) lines.push('可学习精灵：' + detail.learnerTotal + ' 个形态（同形态的不同学习方式分别列出）。')
+    for (const key of new Set(['default', 'blood', 'stone', ...Object.keys(detail.learners || {})])) {
+      const label = LEARNING_SOURCES[key] || key
       const learners = detail.learners?.[key] || []
       const count = detail.learningAvailable === false && !learners.length ? '学习数据未提供' : learners.length + ' 条形态记录'
       lines.push(label + '（' + count + '）：')

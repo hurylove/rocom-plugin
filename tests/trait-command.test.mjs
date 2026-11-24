@@ -41,6 +41,7 @@ const stubs = {
     'export const log = { w: (...args) => state.logs.push(args) }'
   ].join('\n')),
   '../models/trait-dex.js': dataURL(prelude + [
+    'import { findTrait as actualFindTrait } from ' + JSON.stringify(new URL('../models/trait-dex.js', import.meta.url).href) + ';',
     'export async function getTraitCatalog() {',
     '  state.calls.push(["catalog"]);',
     '  if (state.catalogError) throw state.catalogError;',
@@ -52,9 +53,7 @@ const stubs = {
     '}',
     'export function findTrait(keyword, traits) {',
     '  state.calls.push(["find", keyword, traits]);',
-    '  const exact = traits.filter(trait => trait.name === keyword);',
-    '  const candidates = exact.length ? exact : traits.filter(trait => trait.name.includes(keyword));',
-    '  return candidates.length === 1 ? { trait: candidates[0], candidates: [] } : { trait: null, candidates };',
+    '  return actualFindTrait(keyword, traits);',
     '}',
     'export async function getTraitDetail(trait) {',
     '  state.calls.push(["detail", trait]);',
@@ -354,4 +353,38 @@ test('帮助文档与 README 已追加特性图鉴章节并署名数据来源', 
   const help = fs.readFileSync(new URL('../resources/help/help.md', import.meta.url), 'utf8')
   assert.match(help, /^# 特性图鉴$/m)
   assert.match(help, /携带精灵/)
+})
+
+const syncedTraitSnapshot = JSON.parse(fs.readFileSync(new URL('../models/trait-dex-data.json', import.meta.url), 'utf8'))
+const sameNameTraits = syncedTraitSnapshot.traits.filter(trait => trait.name === '游戏的本质')
+
+test('same-name trait search exposes distinct copyable full-page commands', async () => {
+  state.catalog.traits = structuredClone(sameNameTraits)
+  const result = await dispatch('#特性搜索 游戏的本质')
+  assert.deepEqual(calls(), ['catalog', 'search'])
+  assert.ok(result.text.includes('#特性 游戏的本质（滴溜豚） — 毒/幻'))
+  assert.ok(result.text.includes('#特性 游戏的本质（滴廿豚） — 毒/幻'))
+})
+
+test('same-name base input stays ambiguous without fetching an arbitrary detail', async () => {
+  state.catalog.traits = structuredClone(sameNameTraits)
+  const result = await dispatch('#特性 游戏的本质')
+  assert.deepEqual(calls(), ['catalog', 'find'])
+  assert.ok(result.text.includes('游戏的本质（滴溜豚）')); assert.ok(result.text.includes('游戏的本质（滴廿豚）'))
+  assert.ok(!state.calls.some(call => call[0] === 'detail'))
+})
+
+test('copying either full page name, including halfwidth brackets, selects its correct URL', async () => {
+  state.catalog.traits = structuredClone(sameNameTraits)
+  for (const trait of sameNameTraits) {
+    const title = decodeURIComponent(new URL(trait.url).pathname.slice(5))
+    for (const query of [title, title.replace(/（/g, '(').replace(/）/g, ')')]) {
+      state.calls = []
+      await dispatch('#特性 ' + query)
+      assert.deepEqual(calls(), ['catalog', 'find', 'detail', 'render'])
+      const selected = state.calls.find(call => call[0] === 'detail')[1]
+      assert.equal(selected.url, trait.url); assert.equal(selected.description, trait.description)
+      assert.equal(selected.name, '游戏的本质')
+    }
+  }
 })

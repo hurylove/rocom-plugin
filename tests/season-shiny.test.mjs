@@ -6,7 +6,7 @@ import { register } from 'node:module'
 import { SEASONS, getSeasonData } from '../models/season-shiny.js'
 import { parseHelp } from '../components/help.js'
 
-// Wiki snapshot 2026-11-05: S5 + shiny=yes + position.split('|').includes('initial').
+// Wiki snapshot 2026-11-24: S5 + shiny=yes + position.split('|').includes('initial').
 // Images are the exact .npc-art-shiny img sources, in card order; no deduplication.
 const expectedS5 = [
   ["092","锤头鹳","翼|水","2/28/e07ejtpknfuqrobzai3dnz7ep9tn5kt.png"],
@@ -26,7 +26,8 @@ const expectedS5 = [
   ["485","豆粒鹅","冰","0/0d/q1isp18ncev630teus144x7shjmpzgy.png"],
   ["487","西瓜虫","虫|草","e/e2/r81ydsfmpyo2mae4edqnwwky9njwl7f.png"],
   ["489","小剪影","幽","8/88/d9toeeovkl8tkjx64h4vtd6byvdizoq.png"],
-  ["491","滴溜豚","毒|幻","f/f9/803m4xtfcmxobfaeky44b35jnslem8u.png"]
+  ["491","滴溜豚","毒|幻","f/f9/803m4xtfcmxobfaeky44b35jnslem8u.png"],
+  ["494","呆呆铃","萌|草","1/13/ada5n1mcihx7foh8ibq4g15i7ngm51d.png"]
 ].map(([number, name, types, image]) => ({
   number, name, types: types.split('|'), img: 'https://patchwiki.biligame.com/images/nrc/' + image
 }))
@@ -86,13 +87,13 @@ async function dispatch(msg, event = {}) {
   return { app, replies, result: await app[rule.fnc](e) }
 }
 
-test('S5 metadata and all 18 Wiki cards match exact names, numbers, types and shiny art', () => {
+test('S5 metadata and all 19 Wiki cards match exact names, numbers, types and shiny art', () => {
   assert.deepEqual(SEASONS, ['S1', 'S2', 'S3', 'S4', 'S5'])
   const season = getSeasonData('s5')
   assert.deepEqual({ id: season.id, name: season.name, accent: season.accent, accent2: season.accent2 }, {
     id: 'S5', name: '圣龙宝藏', accent: '#7a5a20', accent2: '#f0c96a'
   })
-  assert.equal(season.pets.length, 18)
+  assert.equal(season.pets.length, 19)
   assert.deepEqual(season.pets, expectedS5)
   assert.deepEqual(getSeasonData('S5'), season)
 })
@@ -107,7 +108,7 @@ for (const [id, [count, expectedHash]] of Object.entries(oldSeasons)) {
 }
 
 test('S1-S4 metadata and pet source blocks are byte-identical to the baseline', () => {
-  const source = readFileSync(new URL('../models/season-shiny.js', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../models/season-shiny.js', import.meta.url), 'utf8').replace(/\r\n/g, "\n")
   const meta = source.split('const SEASON_META = {\n')[1].split(',\n  "S5": {')[0]
   const pets = source.split('const SEASON_PETS = {\n')[1].split(',\n  "S5": [')[0]
   assert.equal(hash(meta), '14071ef851a3adc5bc46837b27b4aaeaf0349b3992ac00f8b5b4c94bcde95521')

@@ -1,13 +1,15 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { randomUUID } from 'node:crypto'
 import { dataDir } from '../components/paths.js'
 import log from '../components/logger.js'
+import { WIKI_USER_AGENT, wikiRequestUrl, wikiResponseHtml } from './wiki.js'
 
 const WIKI_BASE = 'https://wiki.biligame.com'
-const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
-const PAGES_DIR = path.join(dataDir, 'pet_dex_pages')
-const IMAGES_DIR = path.join(dataDir, 'pet_images')
+const UA = WIKI_USER_AGENT
+export const PET_DETAIL_PARSE_VERSION = 3
+const MAX_PET_RESPONSE_BYTES = 4 * 1024 * 1024
 const DETAIL_TTL_MS = 7 * 86400000
 
 const dataFile = new URL('./pet-dex-data.json', import.meta.url)
@@ -88,17 +90,18 @@ function readCache(file) {
 }
 
 /** 下载图片到本地缓存，返回 file URL；失败返回空串（渲染层显示占位）。 */
-export async function cachedImage(url) {
+export async function cachedImage(url, { dataRoot = dataDir, fetcher = fetch } = {}) {
   if (!url || !/^https?:/.test(url)) return ''
   const name = (url.match(/([a-f0-9]{16,})\.[a-z]+$/i) || [])[1] || String(Math.abs(hash(url)))
   const ext = (url.match(/\.[a-z]+$/i) || ['.png'])[0]
-  const file = path.join(IMAGES_DIR, name + ext)
+  const imagesDir = path.join(dataRoot, 'pet_images')
+  const file = path.join(imagesDir, name + ext)
   try {
     if (fs.existsSync(file) && fs.statSync(file).size > 0) return pathToFileURL(file).href
   } catch {}
   try {
-    fs.mkdirSync(IMAGES_DIR, { recursive: true })
-    const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(15000) })
+    fs.mkdirSync(imagesDir, { recursive: true })
+    const res = await fetcher(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(15000) })
     if (!res.ok) throw new Error('HTTP ' + res.status)
     const buf = Buffer.from(await res.arrayBuffer())
     if (!buf.length) throw new Error('empty body')
@@ -118,12 +121,64 @@ function hash(s) {
 
 const stripTags = (s) => String(s ?? '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').trim()
 
+function divBlocks(source, className) {
+  const stack = []
+  const blocks = []
+  for (const m of source.matchAll(/<\/?div\b[^>]*>/gi)) {
+    if (!m[0].startsWith('</')) {
+      const classes = (m[0].match(/\bclass=["']([^"']*)["']/i) || [])[1] || ''
+      stack.push({ start: m.index, from: m.index + m[0].length, matched: classes.split(/\s+/).includes(className), classes: classes.split(/\s+/) })
+    } else {
+      const node = stack.pop()
+      if (node?.matched) blocks.push({ start: node.start, block: source.slice(node.from, m.index), classes: node.classes })
+    }
+  }
+  return blocks.sort((a, b) => a.start - b.start)
+}
+
+const divText = (source, className) => stripTags(divBlocks(source, className)[0]?.block)
+
+function sourceIdentity(body) {
+  const header = divBlocks(body, 'sd-p-identity')[0]?.block || ''
+  const picker = divBlocks(body, 'sd-p-form-picker')[0]?.block || ''
+  return {
+    number: divText(header, 'sd-p-number'),
+    name: divText(header, 'sd-p-name'),
+    formLabels: divBlocks(picker, 'sd-p-form-label').map(node => stripTags(node.block)).filter(Boolean),
+    currentForms: divBlocks(picker, 'sd-p-form-option').filter(node => node.classes.includes('is-current'))
+      .map(node => stripTags(node.block)).filter(Boolean)
+  }
+}
+
+function countClass(body, className) {
+  return [...body.matchAll(/\bclass=["']([^"']*)["']/gi)]
+    .filter(match => match[1].split(/\s+/).includes(className)).length
+}
+
+export function skillLearningLabel(skill) {
+  const source = String(skill?.source || '')
+  const normalizeLevel = value => value.replace(/\bLV\.?\s*(\d+)/gi, 'Lv.$1')
+  const label = stripTags(skill?.learning).replace(/\s+/g, ' ')
+  if (label) {
+    const text = normalizeLevel(label)
+    return source === 'level' && /^Lv\.\d+$/.test(text) ? '自学 · ' + text : text
+  }
+  const level = stripTags(skill?.level).replace(/\s+/g, ' ')
+  if (/技能石|血脉/.test(level)) return normalizeLevel(level.replace(/^LV\.?\s*/i, ''))
+  const number = (level.match(/^(?:LV\.?\s*)?(\d+)$/i) || [])[1]
+  if (source === 'machine') return '技能石'
+  if (source === 'blood') return '血脉' + (number ? ' · Lv.' + number : '')
+  if (source === 'level') return '自学' + (number ? ' · Lv.' + number : level ? ' · ' + level : '')
+  return number ? 'Lv.' + number : normalizeLevel(level)
+}
+
 /** 解析详情页 HTML 为结构化数据；输入可注入，便于离线测试。 */
 export function parsePetDetail(html, options = {}) {
   const { pet } = options || {}
   const body = String(html || '')
-    .replace(/<style[\s\S]*?<\/style>/g, '')
-    .replace(/<script[\s\S]*?<\/script>/g, '')
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<!--[\s\S]*?-->/g, '')
 
   const stats = [...body.matchAll(/roco-stat-name">([^<]+)<\/span>[\s\S]{0,600}?data-val="(\d+)"/g)]
     .map((m) => ({ name: m[1].trim(), value: Number(m[2]) }))
@@ -134,12 +189,13 @@ export function parsePetDetail(html, options = {}) {
   }
 
   const pills = []
+  const sourceFields = []
   for (const m of body.matchAll(/<span class="roco-pill[^"]*">([\s\S]*?)(?=<span class="roco-pill[ "]|<\/div>)/g)) {
     const block = m[1]
     const key = (block.match(/alt="([^"]+)"/) || [])[1]
     const unit = (block.match(/roco-pill-unit">([^<]*)</) || [])[1] || ''
     const text = stripTags(block).replace(unit, '').trim()
-    if (key && text) pills.push({ key, value: text + unit })
+    if (key && text) { pills.push({ key, value: text + unit }); sourceFields.push(key) }
   }
 
   // 位置切片：按卡片/时间线/节点起始位置切块，避免嵌套标记截断
@@ -170,6 +226,7 @@ export function parsePetDetail(html, options = {}) {
     source: (attrs.match(/data-source="([^"]*)"/) || [])[1] || '',
     cost: stripTags((block.match(/roco-sk-cost">([\s\S]*?)<\/span>/) || [])[1]).replace(/^\D+/, ''),
     level: stripTags((block.match(/roco-sk-lv">([\s\S]*?)<\/div>/) || [])[1]).replace(/^LV/i, ''),
+    learning: divText(block, 'roco-sk-lv'),
     desc: stripTags((block.match(/roco-sk-card-desc">([\s\S]*?)<\/div>/) || [])[1])
   })).filter((s) => s.name)
 
@@ -192,12 +249,20 @@ export function parsePetDetail(html, options = {}) {
   }
 
   if (!pills.length) {
-    const overview = sliceBlocks(/<div class="sd-p-measures"([^>]*)>/g, [/<div class="sd-p-relations[ "]/, /<div class="sd-p-section[ "]/, /<div class="sd-p-templates[ "]/])[0]?.block || ''
-    for (const m of overview.matchAll(/sd-p-measure-label">([\s\S]*?)<\/div>[\s\S]*?sd-p-measure-value">([\s\S]*?)<\/div>/g)) {
-      pills.push({ key: stripTags(m[1]), value: stripTags(m[2]) })
-    }
-    for (const m of overview.matchAll(/sd-p-label">([\s\S]*?)<\/div>[\s\S]*?sd-p-value">([\s\S]*?)<\/div>/g)) {
-      pills.push({ key: stripTags(m[1]), value: stripTags(m[2]) })
+    const ends = ['sd-p-relations', 'sd-p-section', 'sd-p-templates']
+      .flatMap(className => divBlocks(body, className).map(node => node.start))
+    const section = divBlocks(body, 'sd-p-section').find(node =>
+      divBlocks(node.block, 'sd-p-measures').length || divBlocks(node.block, 'sd-p-facts').length)
+    const overview = section?.block || body.slice(0, Math.min(body.length, ...ends))
+    for (const [fieldClass, labelClass, valueClass] of [
+      ['sd-p-measure', 'sd-p-measure-label', 'sd-p-measure-value'],
+      ['sd-p-fact', 'sd-p-label', 'sd-p-value']
+    ]) {
+      for (const { block } of divBlocks(overview, fieldClass)) {
+        const key = divText(block, labelClass)
+        const value = divText(block, valueClass)
+        if (key && value) { pills.push({ key, value }); sourceFields.push(key) }
+      }
     }
   }
 
@@ -218,6 +283,7 @@ export function parsePetDetail(html, options = {}) {
         source,
         cost: attr('energy'),
         level: source === 'machine' ? '' : attr('level'),
+        learning: divText(block, 'sd-p-learning'),
         desc: stripTags((block.match(/sd-p-skill-description">([\s\S]*?)<\/div>/) || [])[1])
       })
     }
@@ -242,47 +308,189 @@ export function parsePetDetail(html, options = {}) {
 
   const evolveChain = body.match(/roco-evo-branch-btn[^>]*title="([^"]+)"/) ? true : Boolean(branches.length)
 
+  const observedIdentity = sourceIdentity(body)
+  const sourceShape = {
+    stats: countClass(body, countClass(body, 'roco-stat-name') ? 'roco-stat-name' : 'sd-p-stat-label'),
+    fields: sourceFields,
+    skills: countClass(body, countClass(body, 'roco-sk-card') ? 'roco-sk-card' : 'sd-p-skill-card'),
+    branches: countClass(body, countClass(body, 'roco-evo-timeline') ? 'roco-evo-timeline' : 'sd-p-evo-group')
+  }
   return {
     fetchedAt: new Date().toISOString(),
+    parseVersion: PET_DETAIL_PARSE_VERSION,
+    sourceShape,
+    sourceIdentity: observedIdentity,
     stats,
     pills,
     skills,
     branches,
     evolveChain,
-    identity: pet ? { number: pet.number, name: pet.name, types: pet.types, form: pet.formLabel, season: pet.season === 'none' ? '' : pet.season } : null
+    identity: pet ? { number: observedIdentity.number || pet.number, name: observedIdentity.name || pet.name, types: pet.types, form: formSignal(observedIdentity.formLabels[0] || observedIdentity.currentForms[0] || '').form || pet.formLabel, season: pet.season === 'none' ? '' : pet.season } : null
   }
 }
 
-/** 取精灵详情：本地缓存 7 天，过期或缺失时抓取详情页并解析。 */
-export async function getPetDetail(pet, { force = false, fetcher = null, now = new Date() } = {}) {
-  if (!pet || !pet.page) return null
-  const cacheFile = path.join(PAGES_DIR, pet.id + '.json')
-  if (!force) {
-    const cached = readCache(cacheFile)
-    // Wiki 切换详情模板后，旧解析器可能留下仍在 TTL 内的空详情。
-    if (cached && cached.stats?.length && now.getTime() - Date.parse(cached.fetchedAt) < DETAIL_TTL_MS) return cached
+const statName = name => name === '攻击' ? '物攻' : name
+
+function completeDetail(detail) {
+  if (!detail || !Array.isArray(detail.stats) || detail.stats.length !== 6 ||
+      !Array.isArray(detail.pills) || !Array.isArray(detail.skills) || !Array.isArray(detail.branches)) return false
+  if (detail.stats.some(stat => !stat || typeof stat.name !== 'string')) return false
+  const names = detail.stats.map(stat => statName(stat.name))
+  if (new Set(names).size !== 6 || !['生命', '物攻', '魔攻', '物防', '魔防', '速度'].every(name => names.includes(name)) ||
+      detail.stats.some(stat => !Number.isFinite(stat.value) || stat.value < 0)) return false
+  if (detail.pills.some(pill => !pill || typeof pill.key !== 'string' || !pill.key || typeof pill.value !== 'string' || !pill.value.trim() ||
+      (['星光值', '回顾', '洛克贝'].includes(pill.key) && !/^\d+(?:[,.]\d+)*$/.test(pill.value)))) return false
+  const shape = detail.sourceShape
+  const identity = detail.sourceIdentity
+  if (!shape || !Array.isArray(shape.fields) || shape.stats !== detail.stats.length ||
+      shape.skills !== detail.skills.length || shape.branches !== detail.branches.length ||
+      shape.fields.length !== detail.pills.length || shape.fields.some((key, index) => key !== detail.pills[index].key)) return false
+  if (!identity || typeof identity.number !== 'string' || typeof identity.name !== 'string' ||
+      !Array.isArray(identity.formLabels) || !Array.isArray(identity.currentForms) ||
+      [...identity.formLabels, ...identity.currentForms].some(value => typeof value !== 'string' || !value)) return false
+  return detail.skills.every(skill => skill && typeof skill.name === 'string' && skill.name && typeof skill.learning === 'string') &&
+    detail.branches.every(branch => branch && Array.isArray(branch.nodes) && Array.isArray(branch.conns) &&
+      branch.nodes.every(node => node && typeof node.name === 'string' && node.name) && branch.conns.every(value => typeof value === 'string'))
+}
+
+function formSignal(text) {
+  const split = text.indexOf(' · ')
+  return split < 0 ? { name: '', form: text } : { name: text.slice(0, split), form: text.slice(split + 3) }
+}
+
+const expectedForm = pet => pet.formLabel || ({ main: '本来的样子', lord: '首领形态' }[pet.form] || '')
+
+function identityConflict(identity, pet) {
+  if (identity.name && norm(identity.name) !== norm(pet.name)) return 'name'
+  if (identity.number && identity.number.trim().padStart(3, '0') !== pet.number) return 'number'
+  const signals = [...identity.formLabels, ...identity.currentForms].map(formSignal)
+  if (signals.some(signal => signal.name && norm(signal.name) !== norm(pet.name))) return 'name'
+  const forms = signals.map(signal => norm(signal.form))
+  const expected = expectedForm(pet)
+  if (new Set(forms).size > 1 || (expected && forms.some(form => form !== norm(expected)))) return 'form'
+  return ''
+}
+
+function validPetPage(html, pet, canonicalUrl, identity) {
+  const body = html.replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<!--[\s\S]*?-->/g, '')
+  if (/scribunto-error|class=["'][^"']*\berror\b[^"']*["']|Lua\s*(?:error|错误)/i.test(body)) throw new Error('Wiki pet page contains an error')
+  const conflict = identityConflict(identity, pet)
+  if (conflict) throw new Error('Wiki pet identity ' + conflict + ' mismatch')
+  const title = stripTags((body.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1]).split(' - ')[0]
+  const expected = decodeURIComponent(new URL(canonicalUrl).pathname.slice(5)).replace(/_/g, ' ')
+  if (title && norm(title) !== norm(expected)) throw new Error('Wiki pet page title mismatch')
+  return {
+    name: identity.name ? 'verified' : 'not-provided',
+    number: identity.number ? 'verified' : 'not-provided',
+    form: identity.formLabels.length || identity.currentForms.length ? (expectedForm(pet) ? 'verified' : 'not-comparable') : 'not-provided'
   }
-  const url = WIKI_BASE + pet.page
-  const doFetch = fetcher || (() => fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) }).then((r) => {
-    if (!r.ok) throw new Error('HTTP ' + r.status)
-    return r.text()
-  }))
-  const html = await doFetch(url)
-  const detail = parsePetDetail(html, { pet })
+}
+
+async function requestPetBody(url, canonicalUrl, { fetcher, timeoutMs, maxResponseBytes }) {
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 0 || timeoutMs > 2147483647 ||
+      !Number.isSafeInteger(maxResponseBytes) || maxResponseBytes <= 0) throw new Error('Invalid Wiki request limits')
+  const limit = Math.min(MAX_PET_RESPONSE_BYTES, maxResponseBytes)
+  const controller = new AbortController()
+  let timer
+  let reader
+  const deadline = new Promise((resolve, reject) => {
+    timer = setTimeout(() => {
+      const error = new DOMException('Wiki pet detail request timed out', 'TimeoutError')
+      controller.abort(error)
+      reject(error)
+    }, timeoutMs)
+  })
+  const bounded = operation => Promise.race([operation, deadline])
   try {
-    fs.mkdirSync(PAGES_DIR, { recursive: true })
-    fs.writeFileSync(cacheFile, JSON.stringify(detail, null, 1), 'utf-8')
-  } catch (err) {
-    log.w('[rocom] 精灵详情缓存写入失败：', err?.message || err)
+    let raw
+    if (fetcher) {
+      raw = await bounded(Promise.resolve().then(() => fetcher(canonicalUrl)))
+    } else {
+      const response = await bounded(fetch(url, {
+        headers: { 'User-Agent': UA, Accept: 'application/json' }, redirect: 'error', signal: controller.signal
+      }))
+      if (!response.ok) throw new Error('HTTP ' + response.status)
+      if (response.redirected || response.type === 'opaqueredirect') throw new Error('Unexpected Wiki response redirect')
+      if (typeof response.url !== 'string' || !response.url || new URL(response.url).href !== url) throw new Error('Untrusted Wiki response URL')
+      const type = response.headers?.get?.('content-type')
+      if (type && !/^application\/(?:json|[\w.+-]+\+json)(?:\s*;|$)/i.test(type)) throw new Error('Unsupported Wiki response type')
+      const size = response.headers?.get?.('content-length')
+      if (size && Number(size) > limit) throw new Error('Wiki response exceeds size limit')
+      if (response.body?.getReader) {
+        reader = response.body.getReader()
+        const chunks = []
+        let bytes = 0
+        while (true) {
+          const { done, value } = await bounded(reader.read())
+          if (done) break
+          if (!(value instanceof Uint8Array)) throw new Error('Invalid Wiki response body type')
+          bytes += value.byteLength
+          if (bytes > limit) throw new Error('Wiki response exceeds size limit')
+          chunks.push(value)
+        }
+        raw = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks))
+      } else {
+        raw = await bounded(response.text())
+      }
+    }
+    if (typeof raw !== 'string') throw new Error('Invalid Wiki response body type')
+    if (Buffer.byteLength(raw, 'utf8') > limit) throw new Error('Wiki response exceeds size limit')
+    return raw
+  } finally {
+    if (reader) {
+      try { await bounded(reader.cancel()) } catch {}
+      try { reader.releaseLock() } catch {}
+    }
+    clearTimeout(timer)
+    controller.abort()
   }
-  return detail
+}
+
+/** 取精灵详情：版本不兼容或过期时重新解析；失败保留磁盘缓存但不冒充新鲜详情。 */
+export async function getPetDetail(pet, { force = false, fetcher = null, now = new Date(), dataRoot = dataDir, timeoutMs = 20000, maxResponseBytes = MAX_PET_RESPONSE_BYTES } = {}) {
+  if (!pet || !pet.page) return null
+  const url = WIKI_BASE + pet.page
+  const requestUrl = wikiRequestUrl(url)
+  const pagesDir = path.join(dataRoot, 'pet_dex_pages')
+  const cacheFile = path.join(pagesDir, pet.id + '.json')
+  const cached = readCache(cacheFile)
+  const compatible = cached?.parseVersion === PET_DETAIL_PARSE_VERSION && cached.sourceUrl === url && completeDetail(cached) && !identityConflict(cached.sourceIdentity, pet)
+  const age = now.getTime() - Date.parse(cached?.fetchedAt)
+  if (!force && compatible && age >= 0 && age < DETAIL_TTL_MS) return cached
+  try {
+    const raw = await requestPetBody(requestUrl, url, { fetcher, timeoutMs, maxResponseBytes })
+    const html = wikiResponseHtml(raw, url)
+    const detail = parsePetDetail(html, { pet })
+    detail.identityVerification = validPetPage(html, pet, url, detail.sourceIdentity)
+    if (!completeDetail(detail)) throw new Error('Invalid or incomplete Wiki pet detail')
+    detail.fetchedAt = now.toISOString()
+    detail.sourceUrl = url
+    const temporary = path.join(pagesDir, pet.id + '.' + randomUUID() + '.tmp')
+    try {
+      fs.mkdirSync(pagesDir, { recursive: true })
+      fs.writeFileSync(temporary, JSON.stringify(detail, null, 1), { encoding: 'utf8', flag: 'wx' })
+      fs.renameSync(temporary, cacheFile)
+    } catch (err) {
+      try { log.w('[rocom] 精灵详情缓存写入失败：', err?.message || err) } catch {}
+    } finally {
+      try { fs.rmSync(temporary, { force: true }) } catch {}
+    }
+    return detail
+  } catch (err) {
+    if (cached && !compatible) {
+      const error = new Error('精灵详情缓存需要升级，刷新失败：' + (err?.message || err), { cause: err })
+      error.code = 'PET_DETAIL_UPGRADE_REQUIRED'
+      throw error
+    }
+    throw err
+  }
 }
 
 /** 组装渲染数据：索引 + 详情 + 双立绘本地化。 */
-export async function buildPetDexData(pet, detail) {
+export async function buildPetDexData(pet, detail, { dataRoot = dataDir, imageFetcher = fetch } = {}) {
   const [artNormal, artShiny] = await Promise.all([
-    cachedImage(pet.artNormal),
-    pet.artShiny ? cachedImage(pet.artShiny) : Promise.resolve('')
+    cachedImage(pet.artNormal, { dataRoot, fetcher: imageFetcher }),
+    pet.artShiny ? cachedImage(pet.artShiny, { dataRoot, fetcher: imageFetcher }) : Promise.resolve('')
   ])
   const statMax = Math.max(150, ...((detail && detail.stats) || []).map((s) => s.value))
   return {
@@ -298,7 +506,8 @@ export async function buildPetDexData(pet, detail) {
     stats: ((detail && detail.stats) || []).map((s) => ({ ...s, width: Math.round((s.value / statMax) * 100) })),
     pills: (detail && detail.pills) || [],
     branches: (detail && detail.branches) || [],
-    skills: (detail && detail.skills) || [],
+    skills: ((detail && detail.skills) || []).map(skill => ({ ...skill, learning: skillLearningLabel(skill) })),
+    sourceUrl: detail?.sourceUrl || WIKI_BASE + pet.page,
     footer: 'rocom-plugin · 精灵图鉴'
   }
 }

@@ -1,6 +1,7 @@
 import { BaseApp, log } from '../components/index.js'
 import { getTraitCatalog, getTraitDetail, searchTraits, findTrait } from '../models/trait-dex.js'
 import { renderTraitDex } from '../render/trait-dex-renderer.js'
+import { wikiPageTitle } from '../models/wiki.js'
 
 const TEXT_LIMIT = 1800
 const USAGE = [
@@ -18,8 +19,12 @@ function typeLabel(trait) {
   return [trait.type, trait.secondaryType].filter(Boolean).join('/') || '系别未提供'
 }
 
-function traitLine(trait) {
-  return '#特性 ' + trait.name + ' — ' + typeLabel(trait)
+function traitLine(trait, catalog) {
+  let name = trait.name
+  if (catalog.filter(item => item.name === trait.name).length > 1) {
+    try { name = wikiPageTitle(trait.url) } catch {}
+  }
+  return '#特性 ' + name + ' — ' + typeLabel(trait)
 }
 
 function staleWarning(data) {
@@ -67,7 +72,7 @@ export class RocomTraitDex extends BaseApp {
     return this.replyText(e, [
       staleWarning(catalog),
       traits.length ? '找到 ' + traits.length + ' 个特性：' : '没有找到名称、系别或效果包含「' + keyword + '」的特性。',
-      ...traits.slice(0, 30).map(traitLine),
+      ...traits.slice(0, 30).map(trait => traitLine(trait, catalog.traits)),
       traits.length > 30 ? '（仅显示前 30 条，共 ' + traits.length + ' 条，请缩小关键词范围）' : '',
       '查看详情：复制「#特性 名称」部分发送，不含后面的系别信息。'
     ].filter(Boolean).join('\n'))
@@ -86,7 +91,7 @@ export class RocomTraitDex extends BaseApp {
       staleWarning(catalog),
       candidates.length ? '匹配到 ' + candidates.length + ' 个特性，请使用完整名称：' :
         '没有找到名称匹配「' + keyword + '」的特性，可先 #特性搜索 ' + keyword,
-      ...candidates.map(traitLine),
+      ...candidates.map(trait => traitLine(trait, catalog.traits)),
       candidates.length ? '请复制「#特性 名称」部分发送，不含后面的系别信息。' : ''
     ].filter(Boolean).join('\n'))
   }

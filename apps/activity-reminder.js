@@ -24,9 +24,11 @@ function reminderText(data) {
     lines.push(`· ${item.title}（${item.category}）结束前 ${item.hoursBefore}h 提醒`)
     lines.push(`  截止：${item.end}（中国时间），剩余 ${item.leftText}`)
     if (item.rewards) lines.push(`  奖励：${item.rewards}`)
+    if (item.conditions) lines.push('  参与规则与资格：' + item.conditions)
   }
   if (data.nowText) lines.push(`提醒时间 ${data.nowText}`)
-  if (data.updatedAt) lines.push(`活动缓存更新 ${data.updatedAt}`)
+  if (data.updatedAt) lines.push(`活动缓存采集 ${data.updatedAt}`)
+  if (data.sourceVersionText) lines.push(`Wiki登记资料版本 ${data.sourceVersionText}`)
   return lines.join('\n')
 }
 
@@ -65,7 +67,7 @@ export class RocomActivityReminder extends BaseApp {
     const groupId = groupIdOf(e.group_id)
     const cache = readActivityReminderCache({ cachePath: CACHE_FILE, cacheMaxAgeHours: settings.cacheMaxAgeHours })
     const cacheText = cache.ok
-      ? `有效（更新于 ${cache.updatedAtText}）`
+      ? `${cache.legacy ? '旧格式、最佳努力筛选；' : ''}有效（采集于 ${cache.updatedAtText}）`
       : { missing: '未找到', corrupt: '已损坏', stale: '已过期', future: '时间异常', updatedAt: '缺少更新时间', shape: '格式不符' }[cache.reason] || '不可用'
     const hours = Array.isArray(settings.hoursBefore) && settings.hoursBefore.length ? settings.hoursBefore : [24, 6]
     const lines = [
@@ -73,7 +75,10 @@ export class RocomActivityReminder extends BaseApp {
       `提醒阶段：结束前 ${hours.join(' 小时、')} 小时`,
       `@全体成员：${(settings.atAllGroups || []).map(groupIdOf).includes(groupId) ? '已开启' : '未开启'}`,
       `插件总开关：${settings.enable === false ? '已关闭' : '已开启'}`,
-      `活动缓存：${cacheText}`
+      `活动缓存：${cacheText}`,
+      `Wiki登记资料版本：${cache.sourceVersionText || '未记录'}`,
+      `可验证的进行中有限期活动：${cache.finiteActiveCount || 0} 项；期限/参与条件待确认：${cache.pendingCount || 0} 项（不提醒）`,
+      '提醒仅依据真实登记截止；空登记不代表游戏无活动。'
     ]
     return e.reply(lines.join('\n'))
   }

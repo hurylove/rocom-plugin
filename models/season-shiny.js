@@ -2,7 +2,7 @@
  *  来源：wiki.biligame.com/nrc 精灵图鉴
  *  条件：归属赛季 + 有异色 + 进化位置为初始
  *  图片：页面 .npc-art-shiny 节点中的异色立绘
- *  更新时间：2026-10-22（S1–S4）；2026-11-05（S5）
+ *  更新时间：2026-10-22（S1–S4）；2026-11-24（S5）
  */
 const SEASON_META = {
   "S1": {
@@ -841,6 +841,15 @@ const SEASON_PETS = {
         "幻"
       ],
       "img": "https://patchwiki.biligame.com/images/nrc/f/f9/803m4xtfcmxobfaeky44b35jnslem8u.png"
+    },
+    {
+      "number": "494",
+      "name": "呆呆铃",
+      "types": [
+        "萌",
+        "草"
+      ],
+      "img": "https://patchwiki.biligame.com/images/nrc/1/13/ada5n1mcihx7foh8ibq4g15i7ngm51d.png"
     }
   ]
 }

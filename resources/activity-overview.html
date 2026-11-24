@@ -61,16 +61,22 @@
 <body>
   <div class="header">
     <div class="title">活动总览
-      <small>洛克王国世界 · 进行中与即将开启</small>
+      <small>Wiki登记 · 有限期活动与待确认资料</small>
     </div>
     <div class="summary">
-      <span>进行中 {{activity.totalActive}}</span>
-      <span>即将开启 {{activity.totalUpcoming}}</span>
+      <span>已登记进行中 {{activity.totalActive}}</span>
+      <span>已登记即将开启 {{activity.totalUpcoming}}</span>
     </div>
   </div>
 
   <div class="section">
-    <div class="section-title">进行中</div>
+    <div class="section-title">登记资料状态</div>
+    <div class="reward">采集时间 {{activity.collectedAtText}} · 登记资料版本 {{activity.sourceVersionText}}</div>
+    <div class="reward">{{activity.notice}}</div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">已登记进行中有限期活动</div>
     <div class="grid">
       {{each activity.active item}}
       <div class="activity">
@@ -79,6 +85,7 @@
           <div class="name">{{item.title}}</div>
           <div class="meta"><span class="category">{{item.category}}</span><span class="time">{{item.start}} — {{item.end}}</span></div>
           <div class="reward">{{if item.rewards}}奖励：{{item.rewards}}{{else}}暂未标注奖励{{/if}}</div>
+          {{if item.conditions}}<div class="reward">参与规则与资格：{{item.conditions}}</div>{{/if}}
         </div>
       </div>
       {{/each}}
@@ -86,7 +93,7 @@
   </div>
 
   <div class="section">
-    <div class="section-title">即将开启</div>
+    <div class="section-title">已登记14天内即将开启</div>
     <div class="grid">
       {{each activity.upcoming item}}
       <div class="activity">
@@ -95,12 +102,32 @@
           <div class="name">{{item.title}}</div>
           <div class="meta"><span class="category">{{item.category}}</span><span class="time">{{item.start}} — {{item.end}}</span></div>
           <div class="reward">{{if item.rewards}}奖励：{{item.rewards}}{{else}}暂未标注奖励{{/if}}</div>
+          {{if item.conditions}}<div class="reward">参与规则与资格：{{item.conditions}}</div>{{/if}}
         </div>
       </div>
       {{/each}}
     </div>
   </div>
 
+  {{if activity.totalPending}}
+  <div class="section">
+    <div class="section-title">期限/参与条件待确认（不计入进行中或提醒）</div>
+    <div class="reward">起止时间未登记，或可能由玩家激活确定；不表示永久开放或当前仍可参加，资格与期限以游戏内为准。</div>
+    <div class="grid">
+      {{each activity.pending item}}
+      <div class="activity">
+        <div class="cover">{{if item.cover}}<img src="{{item.cover}}" alt="{{item.title}}">{{/if}}</div>
+        <div class="body">
+          <div class="name">{{item.title}}</div>
+          <div class="meta"><span class="category">{{item.category}}</span><span class="time">开始 {{item.start || '未登记'}} · 截止 {{item.end || '未登记'}}</span></div>
+          <div class="reward">{{if item.rewards}}奖励：{{item.rewards}}{{else}}暂未标注奖励{{/if}}</div>
+          {{if item.conditions}}<div class="reward">参与规则与资格：{{item.conditions}}</div>{{/if}}
+        </div>
+      </div>
+      {{/each}}
+    </div>
+  </div>
+  {{/if}}
   <div class="footer">rocom-plugin · 进行中活动共 {{activity.totalActive}} 个 · 近期开启活动共 {{activity.totalUpcoming}} 个</div>
 </body>
 </html>

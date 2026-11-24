@@ -1,7 +1,7 @@
 {
   "source": "https://wiki.biligame.com/nrc/%E6%8A%80%E8%83%BD%E5%9B%BE%E9%89%B4",
-  "fetchedAt": "2026-10-27T07:17:18.069Z",
-  "provenance": "Parsed from the locally verified skill-catalog.html fixture; fetchedAt records the fixture capture time.",
+  "fetchedAt": "2026-11-24T10:23:07.895Z",
+  "provenance": "Live public MediaWiki action=parse API: https://wiki.biligame.com/nrc/api.php?action=parse&prop=text&format=json&page=%E6%8A%80%E8%83%BD%E5%9B%BE%E9%89%B4; HTTP 200; title=技能图鉴; declared=608; parsed=608; parse HTML SHA-256=8fc7dcab4c59f483e7b24a80f5928c991c6ab672cb8158c7989a07a396d28cc3",
   "skills": [
     {
       "id": "skill_000247",
@@ -348,7 +348,7 @@
       "description": "造成魔伤，每使用1次其他普通系技能，本技能能耗永久-2。",
       "season": "S1",
       "tags": [],
-      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/1/16/1eq6r1tev4xqka4e3f630x5h17baxg1.png/96px-Skill_201022.png",
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/a/a7/mvj8q47ongqbxvjpf41fnt2n4vx8kuy.png/96px-Skill_702082.png",
       "url": "https://wiki.biligame.com/nrc/%E8%93%84%E8%83%BD%E8%BD%B0%E5%87%BB"
     },
     {
@@ -513,7 +513,7 @@
         "回血",
         "应对"
       ],
-      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/9/9e/5f0ibyuhnu289yl62geqefn1o25j7az.png/96px-Skill_702053.png",
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/9/9e/tltu066f89ioaikmatbcxvrwr700i47.png/96px-Skill_702053.png",
       "url": "https://wiki.biligame.com/nrc/%E5%BA%94%E6%BF%80%E5%8F%8D%E5%BA%94"
     },
     {
@@ -612,7 +612,7 @@
       "tags": [
         "回血"
       ],
-      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/9/9e/5f0ibyuhnu289yl62geqefn1o25j7az.png/96px-Skill_702053.png",
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/9/9e/tltu066f89ioaikmatbcxvrwr700i47.png/96px-Skill_702053.png",
       "url": "https://wiki.biligame.com/nrc/%E6%97%A0%E7%95%8F%E4%B9%8B%E5%BF%83"
     },
     {
@@ -1173,6 +1173,23 @@
       "url": "https://wiki.biligame.com/nrc/%E7%BC%93%E4%B8%80%E7%BC%93"
     },
     {
+      "id": "dc5a_7c3e468f368d53",
+      "name": "蛋壳",
+      "type": "普通",
+      "category": "防御",
+      "power": "—",
+      "energy": "2",
+      "description": "减伤60%，应对攻击：驱散敌方所有增益。",
+      "season": "S5",
+      "tags": [
+        "应对",
+        "驱散",
+        "强化"
+      ],
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/5/52/26as0rtidbc3ib545y5dskqzl3ycius.png/96px-Skill_101117.png",
+      "url": "https://wiki.biligame.com/nrc/%E8%9B%8B%E5%A3%B3"
+    },
+    {
       "id": "skill_000339",
       "name": "种子弹",
       "type": "草",
@@ -1642,7 +1659,7 @@
       "name": "甜蜜陷阱",
       "type": "草",
       "category": "魔攻",
-      "power": "50",
+      "power": "60",
       "energy": "4",
       "description": "造成魔伤，自己每有1能量，本次技能威力+10。",
       "season": "S3",
@@ -1711,7 +1728,7 @@
       "tags": [
         "回能"
       ],
-      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/6/66/r364gb27vjsvm65xmja0pu491y1x6cl.png/96px-Skill_703028.png",
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/b/bb/t0ckj30e30bwz8snqyl42qshe1yqo5f.png/96px-Skill_701013.png",
       "url": "https://wiki.biligame.com/nrc/%E9%92%88%E5%88%BA%E5%B0%84%E5%87%BB"
     },
     {
@@ -1728,6 +1745,52 @@
       ],
       "icon": "https://patchwiki.biligame.com/images/nrc/thumb/9/97/kvaitatth8k2e2ke60p7py19uby85nj.png/96px-Skill_102046.png",
       "url": "https://wiki.biligame.com/nrc/%E9%BA%A6%E8%8A%92"
+    },
+    {
+      "id": "dc5a_2a70f33f215ec1",
+      "name": "外附传播",
+      "type": "草",
+      "category": "防御",
+      "power": "—",
+      "energy": "3",
+      "description": "减伤80%，应对攻击：敌方获得2层寄生。",
+      "season": "S5",
+      "tags": [
+        "异常",
+        "应对"
+      ],
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/c/cd/sg7whee2txccc825c04vn763nusvait.png/96px-Skill_102048.png",
+      "url": "https://wiki.biligame.com/nrc/%E5%A4%96%E9%99%84%E4%BC%A0%E6%92%AD"
+    },
+    {
+      "id": "dc5a_42bd41984f65ba",
+      "name": "果粒",
+      "type": "草",
+      "category": "魔攻",
+      "power": "45",
+      "energy": "3",
+      "description": "造成魔伤，2连击。",
+      "season": "S5",
+      "tags": [
+        "连击"
+      ],
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/8/86/sshw7uhylegtpeua2bv9qf134xbv7il.png/96px-Skill_102050.png",
+      "url": "https://wiki.biligame.com/nrc/%E6%9E%9C%E7%B2%92"
+    },
+    {
+      "id": "dc5a_e5bab8d07ad41e",
+      "name": "维管束重构",
+      "type": "草",
+      "category": "魔攻",
+      "power": "110",
+      "energy": "4",
+      "description": "造成魔伤，自己累计回复至少40%生命后，每次使用本技能可回复3能量。",
+      "season": "S5",
+      "tags": [
+        "回能"
+      ],
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/8/8b/il4gwfjy3v737ak6bzz6gs0ijkogrq2.png/96px-Skill_102054.png",
+      "url": "https://wiki.biligame.com/nrc/%E7%BB%B4%E7%AE%A1%E6%9D%9F%E9%87%8D%E6%9E%84"
     },
     {
       "id": "skill_000377",
@@ -2170,7 +2233,7 @@
       "category": "魔攻",
       "power": "40",
       "energy": "2",
-      "description": "造成魔伤，驱散敌方所有印记，每驱散1层，获得物攻+20%。",
+      "description": "造成魔伤，驱散敌方所有印记，每驱散1层，获得魔攻+20%。",
       "season": "S1",
       "tags": [
         "印记",
@@ -2247,7 +2310,7 @@
       "category": "防御",
       "power": "—",
       "energy": "2",
-      "description": "减伤70%，应对攻击：下一次攻击时，技能威力+50。",
+      "description": "减伤80%，应对攻击：下一次攻击时，技能威力+50。",
       "season": "S3",
       "tags": [],
       "icon": "https://patchwiki.biligame.com/images/nrc/thumb/e/ea/0x1x8elzu489yxpv9rdq9dfzqkg0qvb.png/96px-Skill_103042.png",
@@ -2304,9 +2367,9 @@
       "name": "暖阳",
       "type": "火",
       "category": "物攻",
-      "power": "70",
+      "power": "65",
       "energy": "2",
-      "description": "造成物伤，每使用1次其他火系技能，威力永久+40，使用本技能后重置。",
+      "description": "造成物伤，每使用1次其他火系技能，威力永久+60，使用本技能后重置。",
       "season": "S4",
       "tags": [
         "强化"
@@ -2752,6 +2815,51 @@
       "url": "https://wiki.biligame.com/nrc/%E6%B1%87%E6%B5%81"
     },
     {
+      "id": "dc5a_6c11e27543c29e",
+      "name": "离岸流",
+      "type": "水",
+      "category": "物攻",
+      "power": "125",
+      "energy": "5",
+      "description": "造成物伤，使用至少2次水系技能后，本技能能耗永久-3。",
+      "season": "S5",
+      "tags": [
+        "强化"
+      ],
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/9/95/r5x3oekmz3rytwr09jm9qkjbqet74e6.png/96px-Skill_104041.png",
+      "url": "https://wiki.biligame.com/nrc/%E7%A6%BB%E5%B2%B8%E6%B5%81"
+    },
+    {
+      "id": "dc5a_fbdaae42ca6b2d",
+      "name": "续杯",
+      "type": "水",
+      "category": "状态",
+      "power": "—",
+      "energy": "2",
+      "description": "自己获得双攻+50%，本技能能耗每-1，额外获得50%。",
+      "season": "S5",
+      "tags": [
+        "强化"
+      ],
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/5/5e/78hv8159af6meazrh7pwy359i3tcf38.png/96px-Skill_104042.png",
+      "url": "https://wiki.biligame.com/nrc/%E7%BB%AD%E6%9D%AF"
+    },
+    {
+      "id": "dc5a_b4c3d3283f6708",
+      "name": "间歇泉",
+      "type": "水",
+      "category": "物攻",
+      "power": "115",
+      "energy": "4",
+      "description": "造成物伤，自己每有1层减益，本技能能耗-1。",
+      "season": "S5",
+      "tags": [
+        "强化"
+      ],
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/a/a2/njmfax65r8mwvnzox39k0oy5rowr9za.png/96px-Skill_104043.png",
+      "url": "https://wiki.biligame.com/nrc/%E9%97%B4%E6%AD%87%E6%B3%89"
+    },
+    {
       "id": "skill_000449",
       "name": "闪光",
       "type": "光",
@@ -2970,7 +3078,7 @@
       "name": "透镜实验",
       "type": "光",
       "category": "物攻",
-      "power": "115",
+      "power": "100",
       "energy": "4",
       "description": "造成物伤，选择：敌方携带光系技能时威力+50或应对状态时被应对的技能变为透射。",
       "season": "S3",
@@ -3379,7 +3487,7 @@
       "name": "微型斥候",
       "type": "机械",
       "category": "魔攻",
-      "power": "75",
+      "power": "85",
       "energy": "3",
       "description": "造成魔伤，每受到1次抵抗的技能攻击（不含连击），本技能威力永久+20。",
       "season": "S2",
@@ -3893,8 +4001,39 @@
       "description": "造成物伤，若敌方本回合更换精灵，自己获得物防+100%。",
       "season": "S1",
       "tags": [],
-      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/2/2d/5dmgx4jis97xdpeefbq1j4xgf77rj0f.png/96px-Skill_107031.png",
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/a/ae/elqetxi0bex92kyf097zblevsyv69bv.png/96px-Skill_708008.png",
       "url": "https://wiki.biligame.com/nrc/%E7%A0%82%E7%9F%B3%E5%86%B2%E6%92%9E"
+    },
+    {
+      "id": "dc5a_3aba1f06440a4d",
+      "name": "碎银",
+      "type": "地",
+      "category": "魔攻",
+      "power": "170",
+      "energy": "10",
+      "description": "造成魔伤，消耗至少10能量后，本技能能耗永久-5。",
+      "season": "S5",
+      "tags": [
+        "强化"
+      ],
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/d/d9/frt526ah6tv3naghkqrd95fazgiuews.png/96px-Skill_207046.png",
+      "url": "https://wiki.biligame.com/nrc/%E7%A2%8E%E9%93%B6"
+    },
+    {
+      "id": "dc5a_96eb089b03c4e3",
+      "name": "矿物置换",
+      "type": "地",
+      "category": "状态",
+      "power": "—",
+      "energy": "1",
+      "description": "自己获得魔攻+120%和3回合禁足。",
+      "season": "S5",
+      "tags": [
+        "离场",
+        "强化"
+      ],
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/b/b6/ij87lh6kmnq3aj73k9v0pns671bn2bz.png/96px-Skill_107048.png",
+      "url": "https://wiki.biligame.com/nrc/%E7%9F%BF%E7%89%A9%E7%BD%AE%E6%8D%A2"
     },
     {
       "id": "skill_000530",
@@ -4081,7 +4220,7 @@
       "description": "对敌方精灵造成物理伤害。",
       "season": "S1",
       "tags": [],
-      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/1/10/jxd1koqg076j295wh4vjyh9hovn74v7.png/96px-Skill_709005.png",
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/d/d2/dx263oeikh7o3dumoqyurvnxczhn2jg.png/96px-Skill_709004.png",
       "url": "https://wiki.biligame.com/nrc/%E5%86%B0%E9%94%A5"
     },
     {
@@ -4387,8 +4526,55 @@
         "异常",
         "连击"
       ],
-      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/a/a8/pgw0ulbyz5io3jsfxqcukpkwzjjxoxr.png/96px-Skill_108042.png",
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/8/88/5puf3e08vlkfx8wwcixbgns30cejyt8.png/96px-Skill_208042.png",
       "url": "https://wiki.biligame.com/nrc/%E6%89%93%E5%96%B7%E5%9A%8F"
+    },
+    {
+      "id": "dc5a_da5ed78bd33932",
+      "name": "严霜",
+      "type": "冰",
+      "category": "状态",
+      "power": "—",
+      "energy": "4",
+      "description": "敌方获得8层冻结。",
+      "season": "S5",
+      "tags": [
+        "异常"
+      ],
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/8/87/4o846a66y8w8yzmhymunjvef9gfyia2.png/96px-Skill_108058.png",
+      "url": "https://wiki.biligame.com/nrc/%E4%B8%A5%E9%9C%9C"
+    },
+    {
+      "id": "dc5a_9285990b5ae2c0",
+      "name": "热桥",
+      "type": "冰",
+      "category": "防御",
+      "power": "—",
+      "energy": "2",
+      "description": "减伤80%，应对攻击：敌方获得魔防-60%。",
+      "season": "S5",
+      "tags": [
+        "应对",
+        "强化"
+      ],
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/6/69/492t6fsxlbvg804zbds4t2zc9a5jnfk.png/96px-Skill_108047.png",
+      "url": "https://wiki.biligame.com/nrc/%E7%83%AD%E6%A1%A5"
+    },
+    {
+      "id": "dc5a_e3ef7437aea793",
+      "name": "冷冻",
+      "type": "冰",
+      "category": "物攻",
+      "power": "100",
+      "energy": "4",
+      "description": "造成物伤，使敌方获得至少2次冻结后，每次使用本技能可使敌方能耗+1。",
+      "season": "S5",
+      "tags": [
+        "异常",
+        "强化"
+      ],
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/7/7d/miisbju5ivder9ov31uj6du940824vy.png/96px-Skill_108048.png",
+      "url": "https://wiki.biligame.com/nrc/%E5%86%B7%E5%86%BB"
     },
     {
       "id": "skill_000564",
@@ -4626,6 +4812,92 @@
       ],
       "icon": "https://patchwiki.biligame.com/images/nrc/thumb/2/27/f8l4op01ojsk9szb6rte3bekfhbvljx.png/96px-Skill_109018.png",
       "url": "https://wiki.biligame.com/nrc/%E5%AE%88%E6%8A%A4%E5%92%92"
+    },
+    {
+      "id": "dc5a_351c2b1adb8231",
+      "name": "深红龙击",
+      "type": "龙",
+      "category": "物攻",
+      "power": "115",
+      "energy": "5",
+      "description": "造成物伤。自己每进入1次蓄力状态，本技能能耗永久-2。",
+      "season": "S5",
+      "tags": [
+        "强化"
+      ],
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/7/7c/b58vkze5fdu272kyax99gw6cd4igioy.png/96px-Skill_309022.png",
+      "url": "https://wiki.biligame.com/nrc/%E6%B7%B1%E7%BA%A2%E9%BE%99%E5%87%BB"
+    },
+    {
+      "id": "dc5a_fe359911728246",
+      "name": "咒火",
+      "type": "龙",
+      "category": "状态",
+      "power": "—",
+      "energy": "3",
+      "description": "蓄力，自己获得2层龙噬印记。",
+      "season": "S5",
+      "tags": [
+        "印记"
+      ],
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/0/0b/kna2tiokhjcvnouks23l4o44xpj7y7s.png/96px-Skill_109023.png",
+      "url": "https://wiki.biligame.com/nrc/%E5%92%92%E7%81%AB"
+    },
+    {
+      "id": "dc5a_6265fe488ea96b",
+      "name": "荒芜之噬",
+      "type": "龙",
+      "category": "物攻",
+      "power": "130",
+      "energy": "5",
+      "description": "造成物伤，若击败敌方，自己等级+20。",
+      "season": "S5",
+      "tags": [],
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/7/7b/ost8su1ayt6wzpmz3azdhgwykiztyfb.png/96px-Skill_409024.png",
+      "url": "https://wiki.biligame.com/nrc/%E8%8D%92%E8%8A%9C%E4%B9%8B%E5%99%AC"
+    },
+    {
+      "id": "dc5a_f9e3c54bcfe08d",
+      "name": "画龙点睛",
+      "type": "龙",
+      "category": "状态",
+      "power": "—",
+      "energy": "1",
+      "description": "蓄力，自己获得双攻+80%和速度+30。任意方式蓄力2次后，本技能不再需要蓄力。",
+      "season": "S5",
+      "tags": [
+        "强化"
+      ],
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/e/ed/15lu2fl9yno6atnsnxb7u2u7iqzv1r1.png/96px-Skill_309024.png",
+      "url": "https://wiki.biligame.com/nrc/%E7%94%BB%E9%BE%99%E7%82%B9%E7%9D%9B"
+    },
+    {
+      "id": "dc5a_f18af6019d34e7",
+      "name": "龙之爪牙",
+      "type": "龙",
+      "category": "物攻",
+      "power": "25",
+      "energy": "3",
+      "description": "蓄力，造成物伤，5连击。",
+      "season": "S5",
+      "tags": [
+        "连击"
+      ],
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/e/ec/318hyc5j9a3y9ae0wdkvb1aovtaq0qz.png/96px-Skill_109025.png",
+      "url": "https://wiki.biligame.com/nrc/%E9%BE%99%E4%B9%8B%E7%88%AA%E7%89%99"
+    },
+    {
+      "id": "dc5a_f96f2cda258d86",
+      "name": "圣龙狂斩",
+      "type": "龙",
+      "category": "物攻",
+      "power": "160",
+      "energy": "3",
+      "description": "造成大量物伤，自己等级-5。",
+      "season": "S5",
+      "tags": [],
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/5/5d/58d1u1xxr1czz12c3lfis3twoe2zlaz.png/96px-Skill_409026.png",
+      "url": "https://wiki.biligame.com/nrc/%E5%9C%A3%E9%BE%99%E7%8B%82%E6%96%A9"
     },
     {
       "id": "skill_000581",
@@ -5007,7 +5279,7 @@
       "name": "通电",
       "type": "电",
       "category": "物攻",
-      "power": "75",
+      "power": "85",
       "energy": "3",
       "description": "造成物伤，敌方获得1层引电。",
       "season": "S3",
@@ -5033,6 +5305,36 @@
       ],
       "icon": "https://patchwiki.biligame.com/images/nrc/thumb/1/12/cpzvllguw1nj381hzwanv07a3rt34ke.png/96px-Skill_210030.png",
       "url": "https://wiki.biligame.com/nrc/%E8%B8%8F%E9%9B%B7"
+    },
+    {
+      "id": "dc5a_6229141f8122ad",
+      "name": "过充电",
+      "type": "电",
+      "category": "物攻",
+      "power": "65",
+      "energy": "2",
+      "description": "造成物伤，聚能至少1次后，本技能威力永久+30。",
+      "season": "S5",
+      "tags": [
+        "强化"
+      ],
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/3/38/jchnh2e233am0m9e3pcjr31ybjm1ppi.png/96px-Skill_110035.png",
+      "url": "https://wiki.biligame.com/nrc/%E8%BF%87%E5%85%85%E7%94%B5"
+    },
+    {
+      "id": "dc5a_6a123db69f1f8f",
+      "name": "重启",
+      "type": "电",
+      "category": "状态",
+      "power": "—",
+      "energy": "0",
+      "description": "本回合和下个回合的结束时，自己返场。",
+      "season": "S5",
+      "tags": [
+        "离场"
+      ],
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/8/8b/f2u2is7j72szmbhvd0xzt3wwlpt0cvg.png/96px-Skill_110033.png",
+      "url": "https://wiki.biligame.com/nrc/%E9%87%8D%E5%90%AF"
     },
     {
       "id": "skill_000609",
@@ -5344,7 +5646,7 @@
       "name": "过敏原",
       "type": "毒",
       "category": "魔攻",
-      "power": "35",
+      "power": "40",
       "energy": "3",
       "description": "造成魔伤，1连击，若敌方有中毒效果，本次技能连击数+2。",
       "season": "S3",
@@ -5383,6 +5685,22 @@
       ],
       "icon": "https://patchwiki.biligame.com/images/nrc/thumb/9/97/ta1htc1ajz58ayp7zxbqfgqd3o7jkb3.png/96px-Skill_111026.png",
       "url": "https://wiki.biligame.com/nrc/%E6%AF%92%E8%82%BD"
+    },
+    {
+      "id": "dc5a_06ba86418113b5",
+      "name": "投毒",
+      "type": "毒",
+      "category": "物攻",
+      "power": "90",
+      "energy": "3",
+      "description": "造成物伤，使敌方获得至少2次中毒后，每次使用本技能攻击中毒目标时威力+25。",
+      "season": "S5",
+      "tags": [
+        "异常",
+        "强化"
+      ],
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/b/b9/kpn698vo1uv2c2pzd557qyjw9sgj8qs.png/96px-Skill_111032.png",
+      "url": "https://wiki.biligame.com/nrc/%E6%8A%95%E6%AF%92"
     },
     {
       "id": "skill_000633",
@@ -5754,7 +6072,7 @@
       "description": "造成物伤，若敌方本回合更换精灵，本次威力+90且无视敌方系别抵抗。",
       "season": "S1",
       "tags": [],
-      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/e/e2/31nzxzyntl8ps5ucdtt6ryt133w28z9.png/96px-Skill_112018.png",
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/b/b5/gblzwpm9l3b2f87eraqppez6mm2o44k.png/96px-Skill_713003.png",
       "url": "https://wiki.biligame.com/nrc/%E8%8D%89%E8%99%AB%E5%86%B2%E5%87%BB"
     },
     {
@@ -5786,6 +6104,22 @@
       ],
       "icon": "https://patchwiki.biligame.com/images/nrc/thumb/d/d7/ksx6n5t6yki1yd57h0vqez8knfri00d.png/96px-Skill_212036.png",
       "url": "https://wiki.biligame.com/nrc/%E8%BF%81%E9%A3%9E%E6%89%A9%E6%95%A3"
+    },
+    {
+      "id": "dc5a_8ba45041ddc821",
+      "name": "夏蛰",
+      "type": "虫",
+      "category": "状态",
+      "power": "—",
+      "energy": "4",
+      "description": "己方队伍获得2次随机奉献，应对防御：获得所有种类的奉献各1次。",
+      "season": "S5",
+      "tags": [
+        "应对",
+        "奉献"
+      ],
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/3/30/rx6447b9bof1m4h6jg1bokfvflfndj2.png/96px-Skill_112040.png",
+      "url": "https://wiki.biligame.com/nrc/%E5%A4%8F%E8%9B%B0"
     },
     {
       "id": "skill_000660",
@@ -5945,13 +6279,13 @@
       "type": "武",
       "category": "状态",
       "power": "—",
-      "energy": "2",
-      "description": "敌方获得双防-70%，应对防御：额外使被应对技能冷却2回合。",
+      "energy": "1",
+      "description": "敌方获得双防-80%，应对防御：额外使被应对技能冷却2回合。",
       "season": "S1",
       "tags": [
         "应对"
       ],
-      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/5/5d/rson2kst6gow8pefmne1e7ljytbwdsm.png/96px-Skill_714011.png",
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/0/0c/8i3ha5z1b3pgmvyn2l37nmqndlqcv6u.png/96px-Skill_213019.png",
       "url": "https://wiki.biligame.com/nrc/%E7%A0%B4%E9%98%B2"
     },
     {
@@ -6177,7 +6511,7 @@
       "description": "造成物伤，若敌方本回合更换精灵，本次技能威力翻倍。",
       "season": "S1",
       "tags": [],
-      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/9/9d/ndth8q5wg8u88wsf5fuzds5xovngt9a.png/96px-Skill_113029.png",
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/9/9d/6biwzqchox4n14enaiqjybd9qq5u8ey.png/96px-Skill_714015.png",
       "url": "https://wiki.biligame.com/nrc/%E5%9B%9E%E6%97%8B%E8%B8%A2"
     },
     {
@@ -6705,7 +7039,7 @@
       "tags": [
         "萌化"
       ],
-      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/b/b7/qtfb6n753uuea4fg65f0btxi1mslhr5.png/96px-Skill_716001.png",
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/7/7d/gs2eufbrh38r6382x9n4ygw7ayfzvsj.png/96px-Skill_716002.png",
       "url": "https://wiki.biligame.com/nrc/%E8%B5%A4%E5%AD%90%E4%B9%8B%E5%BF%83"
     },
     {
@@ -6751,7 +7085,7 @@
       "tags": [
         "强化"
       ],
-      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/b/b7/qtfb6n753uuea4fg65f0btxi1mslhr5.png/96px-Skill_716001.png",
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/7/7e/2zz0cn0zn8ph3hoz2bormqz3tgpuli0.png/96px-Skill_716003.png",
       "url": "https://wiki.biligame.com/nrc/%E7%A0%B4%E7%BD%90%E7%A0%B4%E6%91%94"
     },
     {
@@ -6932,7 +7266,7 @@
       "name": "蹦跶",
       "type": "萌",
       "category": "魔攻",
-      "power": "110",
+      "power": "95",
       "energy": "3",
       "description": "造成魔伤，自己有减益时本技能能耗-1，选择：自己获得萌化或解除萌化。",
       "season": "S3",
@@ -6990,6 +7324,36 @@
       ],
       "icon": "https://patchwiki.biligame.com/images/nrc/thumb/d/d9/tugt1egld2zxgedlsv6ly6yxqtxykrt.png/96px-Skill_301115.png",
       "url": "https://wiki.biligame.com/nrc/%E5%81%9A%E5%A5%BD%E4%BA%8B"
+    },
+    {
+      "id": "dc5a_4d57cc90d796c5",
+      "name": "筑梦",
+      "type": "萌",
+      "category": "状态",
+      "power": "—",
+      "energy": "7",
+      "description": "将天气改为霞光梦境，持续8回合。",
+      "season": "S5",
+      "tags": [
+        "天气"
+      ],
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/5/57/m4mtsy5jkhw0djpk7vyzycs7xdk256e.png/96px-Skill_315035.png",
+      "url": "https://wiki.biligame.com/nrc/%E7%AD%91%E6%A2%A6"
+    },
+    {
+      "id": "dc5a_0c61eb64fa7cd5",
+      "name": "恋恋不舍",
+      "type": "萌",
+      "category": "魔攻",
+      "power": "110",
+      "energy": "4",
+      "description": "造成魔伤，使敌方获得至少3次减益后，本技能威力永久+30。",
+      "season": "S5",
+      "tags": [
+        "强化"
+      ],
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/a/a8/7aav701fnfqhtylt544ptw95l7a70cb.png/96px-Skill_115032.png",
+      "url": "https://wiki.biligame.com/nrc/%E6%81%8B%E6%81%8B%E4%B8%8D%E8%88%8D"
     },
     {
       "id": "skill_000742",
@@ -7334,6 +7698,53 @@
       ],
       "icon": "https://patchwiki.biligame.com/images/nrc/thumb/6/69/0rrhdrr21g0sg96mlprjqboiajml0yq.png/96px-Skill_116032.png",
       "url": "https://wiki.biligame.com/nrc/%E7%A6%BB%E9%AD%82%E6%9C%AF"
+    },
+    {
+      "id": "dc5a_dbd6637831b924",
+      "name": "冥暗诅咒",
+      "type": "幽",
+      "category": "状态",
+      "power": "—",
+      "energy": "2",
+      "description": "敌方失去5能量，且下回合末回复3能量，应对防御：下回合不回复能量。",
+      "season": "S5",
+      "tags": [
+        "回能",
+        "应对"
+      ],
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/4/47/1jugv8wxd0fal3umysgtefmf2lenl7c.png/96px-Skill_216035.png",
+      "url": "https://wiki.biligame.com/nrc/%E5%86%A5%E6%9A%97%E8%AF%85%E5%92%92"
+    },
+    {
+      "id": "dc5a_22f232c8e058b4",
+      "name": "灵扰",
+      "type": "幽",
+      "category": "物攻",
+      "power": "25",
+      "energy": "3",
+      "description": "造成物伤，3连击。偷取敌方能量至少1次后，本技能连击数永久+1。",
+      "season": "S5",
+      "tags": [
+        "强化",
+        "连击"
+      ],
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/c/cc/dwaqdxwpze0nr5zid37l3zw7dlut94s.png/96px-Skill_116038.png",
+      "url": "https://wiki.biligame.com/nrc/%E7%81%B5%E6%89%B0"
+    },
+    {
+      "id": "dc5a_592c65edb1c59f",
+      "name": "地缚灵",
+      "type": "幽",
+      "category": "状态",
+      "power": "—",
+      "energy": "2",
+      "description": "敌方获得双防-70%，若敌方本回合更换精灵，敌方额外获得速度-50。",
+      "season": "S5",
+      "tags": [
+        "强化"
+      ],
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/2/27/0reahb0st288pfsaqtgw05h5yp7e5s8.png/96px-Skill_116039.png",
+      "url": "https://wiki.biligame.com/nrc/%E5%9C%B0%E7%BC%9A%E7%81%B5"
     },
     {
       "id": "skill_000767",
@@ -7929,7 +8340,7 @@
       "tags": [
         "回能"
       ],
-      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/a/aa/8k7uhe1jn23nh45zhizaxsavbin8pyu.png/96px-Skill_719008.png",
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/1/1b/lphyjclisks4hlf806572pxrrc2bm8o.png/96px-Skill_719021.png",
       "url": "https://wiki.biligame.com/nrc/%E5%81%B7%E5%B8%88"
     },
     {
@@ -8318,6 +8729,36 @@
       ],
       "icon": "https://patchwiki.biligame.com/images/nrc/thumb/1/16/5utw9adcsrb0600a86hurv8p39snzfg.png/96px-Skill_118044.png",
       "url": "https://wiki.biligame.com/nrc/%E5%BC%95%E5%8A%9B%E5%81%8F%E8%BD%AC"
+    },
+    {
+      "id": "dc5a_aa622d33f8d935",
+      "name": "蓝移",
+      "type": "幻",
+      "category": "魔攻",
+      "power": "110",
+      "energy": "4",
+      "description": "造成魔伤，使敌方获得至少4层星陨后，每次使用本技能可使敌方获得1层星陨。",
+      "season": "S5",
+      "tags": [
+        "印记"
+      ],
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/c/c9/cegfzuuug4lwns0p8eo1d8e9sifxmp2.png/96px-Skill_118046.png",
+      "url": "https://wiki.biligame.com/nrc/%E8%93%9D%E7%A7%BB"
+    },
+    {
+      "id": "dc5a_3583379d35a0b4",
+      "name": "混合态",
+      "type": "幻",
+      "category": "状态",
+      "power": "—",
+      "energy": "1",
+      "description": "敌方获得随机10层属性减益。",
+      "season": "S5",
+      "tags": [
+        "强化"
+      ],
+      "icon": "https://patchwiki.biligame.com/images/nrc/thumb/3/39/8y7isnx9wfigm9ck2lzjtrrvhdu7pwk.png/96px-Skill_118047.png",
+      "url": "https://wiki.biligame.com/nrc/%E6%B7%B7%E5%90%88%E6%80%81"
     }
   ]
 }

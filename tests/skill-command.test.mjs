@@ -411,3 +411,23 @@ test('帮助合入现有洛克帮助与 README，没有泛化技能筛选命令'
     assert.ok(text.includes('复制'))
   }
 })
+
+test('modern multi-source detail text keeps unique-form count and legendary records', () => {
+  const detail = { ...sneezeDetail, learnerTotal: 1, learners: { default: [learners.default[0]], blood: [], stone: [learners.stone[0]], legendary: [{ ...learners.stone[0], source: 'legendary', displayName: '传说冰宠（春天）' }] } }
+  const text = new RocomSkillDex().detailText(detail)
+  assert.ok(text.includes('可学习精灵：1 个形态'))
+  assert.ok(text.includes('传说（1 条形态记录）'))
+  assert.ok(text.includes('传说冰宠（春天）')); assert.ok(text.includes('学习来源：传说'))
+  assert.ok(text.includes('使用2次打喷嚏'))
+})
+
+test('image fallback forwards all legendary and multi-source records as text', async () => {
+  state.images = null
+  state.details[sneeze.id] = { ...sneezeDetail, learnerTotal: 1, learners: { default: [learners.default[0]], blood: [], stone: [learners.stone[0]], legendary: [{ ...learners.stone[0], source: 'legendary', displayName: '传说冰宠' }] } }
+  const messages = []
+  const e = { msg: '#技能 打喷嚏', isGroup: false, reply: async value => { messages.push(value); return true } }
+  await new RocomSkillDex().detail(e)
+  const text = messages.join('')
+  assert.ok(text.includes('自学（1 条形态记录）')); assert.ok(text.includes('技能石（1 条形态记录）'))
+  assert.ok(text.includes('传说（1 条形态记录）')); assert.ok(text.includes('传说冰宠'))
+})

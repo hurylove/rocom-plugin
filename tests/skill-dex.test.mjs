@@ -47,10 +47,11 @@ const tinyDetail = learners => '<div class="nrc-skill-detail"><div class="nrc-sk
   '<div class="nrc-skill-stat"><span class="nrc-skill-stat-value">0</span><span class="nrc-skill-stat-label">耗能</span></div></div>' +
   (learners === null ? '' : '<div class="nrc-skill-learners">' + learners + '</div>') + '</div>'
 
-test('catalog fixture yields all 579 complete skills and a matching sourced snapshot', () => {
+test('legacy catalog fixture preserves 579 complete skills independently of the current snapshot', () => {
   assert.equal(skills.length, 579)
   assert.equal(new Set(skills.map(skill => skill.id)).size, 579)
-  assert.deepEqual(snapshot.skills, skills)
+  assert.equal(snapshot.skills.length, 608)
+  assert.ok(skills.every(skill => snapshot.skills.some(current => current.url === skill.url)))
   assert.match(snapshot.source, /^https:\/\/wiki\.biligame\.com\/nrc\//)
   assert.ok(Number.isFinite(Date.parse(snapshot.fetchedAt)))
   for (const skill of skills) {
@@ -146,7 +147,7 @@ test('bundled catalog is available offline without fetching while fresh', async 
   let calls = 0
   const opts = await options(t, { fetcher: async () => { calls++; throw new Error('offline') } })
   const result = await getSkillCatalog(opts)
-  assert.equal(result.skills.length, 579)
+  assert.equal(result.skills.length, 608)
   assert.equal(result.stale, false)
   assert.equal(calls, 0)
 })
@@ -322,4 +323,274 @@ test('fresh bundled catalog results cannot mutate the shared snapshot', async t 
   const second = await getSkillCatalog(opts)
   assert.equal(second.skills[0].name, '抓挠')
   assert.ok(!second.skills[0].tags.includes('changed'))
+})
+
+const [currentSkillCatalogHtml, modernSneezeHtml, modernScratchHtml] = await Promise.all([
+  fs.readFile(new URL('./fixtures/skill-current-catalog.html', import.meta.url), 'utf8'),
+  fs.readFile(new URL('./fixtures/skill-modern-sneeze.html', import.meta.url), 'utf8'),
+  fs.readFile(new URL('./fixtures/skill-modern-scratch.html', import.meta.url), 'utf8')
+])
+const apiSkillReply = (title, html) => reply(JSON.stringify({ parse: { title, text: { '*': html } } }))
+const currentSkills = parseSkillCatalog(currentSkillCatalogHtml)
+const currentSneeze = currentSkills.find(skill => skill.name === '打喷嚏')
+const currentScratch = currentSkills.find(skill => skill.name === '抓挠')
+const modernCard = ({ methods = 'native|stone|legendary', form = '春天', url = '/nrc/冰宠' } = {}) => '<div class="sd-s-learner" data-sd-s-methods="' + methods + '">' +
+  '<span class="sd-s-learner-number">NO. 001</span><span class="sd-s-method-label" data-sd-s-label="native">Lv.26</span>' +
+  '<div class="sd-s-learner-name"><a href="' + url + '">冰宠</a></div><div class="sd-s-learner-form">' + form + '</div>' +
+  '<div class="sd-s-learner-types"><span class="sd-s-type-icon" title="冰系"></span></div></div>'
+const modernSkillShell = (cards, counts = { native: 1, blood: 0, stone: 1, legendary: 1 }, total = 1) => '<div class="sd-page sd-s-page" data-sd-kind="skill" data-sd-key="skill_000563" data-sd-element="冰系">' +
+  '<div class="sd-s-summary"><div class="sd-s-name">打喷嚏</div><span class="sd-s-category">状态</span><div class="sd-s-description-text">完整效果。</div>' +
+  '<div class="sd-s-stat"><span class="sd-s-stat-value">—</span><span class="sd-s-stat-label">威力</span></div>' +
+  '<div class="sd-s-stat"><span class="sd-s-stat-value">0</span><span class="sd-s-stat-label">能耗</span></div></div><div class="sd-s-learners">' +
+  '<div class="sd-s-section-note">' + total + ' 个形态</div>' + Object.entries({ all: total, ...counts }).map(([method, count]) =>
+    '<div class="sd-s-filter" data-sd-s-method="' + method + '"><span class="sd-s-filter-count">' + count + '</span></div>').join('') +
+  '<span class="sd-s-result">' + total + ' / ' + total + ' 个形态</span>' + cards + '</div></div>'
+
+test('current skill catalog and bundled snapshot both retain all 608 entries', () => {
+  assert.equal(currentSkills.length, 608)
+  assert.equal(new Set(currentSkills.map(skill => skill.url)).size, 608)
+  assert.equal(snapshot.skills.length, 608)
+  assert.equal(searchSkills('外附传播', currentSkills).length, 1)
+  assert.equal(searchSkills('外附传播', snapshot.skills).length, 1)
+  assert.equal(searchSkills('外附传播', skills).length, 0)
+})
+
+test('current sneeze reads 20 forms, all sources, mechanics and stone conditions', () => {
+  const detail = parseSkillDetail(modernSneezeHtml, currentSneeze)
+  assert.equal(detail.schemaVersion, 2)
+  assert.equal(detail.name, '打喷嚏')
+  assert.equal(detail.type, '冰')
+  assert.equal(detail.category, '状态')
+  assert.equal(detail.power, '—')
+  assert.equal(detail.energy, '1')
+  assert.equal(detail.description, '3连击，每次连击敌方获得1层冻结。')
+  assert.equal(detail.learnerTotal, 20)
+  assert.deepEqual(Object.fromEntries(Object.entries(detail.learners).map(([key, list]) => [key, list.length])), { default: 1, blood: 0, stone: 19, legendary: 0 })
+  assert.equal(detail.learners.default[0].level, '26')
+  assert.equal(detail.stoneSources[0].displayName, '睡铃雪影娃娃')
+  assert.equal(detail.stoneSources[0].condition, '使用2次打喷嚏')
+  assert.deepEqual(detail.relatedMechanics, [{ name: '冻结', url: 'https://wiki.biligame.com/nrc/' + encodeURIComponent('冻结') }])
+  for (const learner of Object.values(detail.learners).flat()) {
+    assert.ok(learner.number && learner.types.length && learner.icon)
+    assert.ok(learner.url.startsWith('https://wiki.biligame.com/nrc/'))
+  }
+})
+
+test('current scratch preserves 35 power, zero energy and all 53 native forms', () => {
+  const detail = parseSkillDetail(modernScratchHtml, currentScratch)
+  assert.equal(detail.type, '普通'); assert.equal(detail.category, '物攻')
+  assert.equal(detail.power, '35'); assert.equal(detail.energy, '0')
+  assert.equal(detail.description, '造成物伤，自己回复1能量。')
+  assert.equal(detail.learnerTotal, 53); assert.equal(detail.learners.default.length, 53)
+  assert.deepEqual([detail.learners.blood.length, detail.learners.stone.length, detail.learners.legendary.length], [0, 0, 0])
+  assert.deepEqual(detail.relatedMechanics, []); assert.deepEqual(detail.stoneSources, [])
+  assert.equal(detail.learners.default[0].level, '1')
+  assert.ok(detail.learners.default.some(learner => learner.formLabel && learner.displayName.includes(learner.formLabel)))
+})
+
+test('modern source counts describe unique forms, not the sum of multi-source records', () => {
+  const html = modernSkillShell(modernCard() + modernCard({ form: '夏天' }), { native: 2, blood: 0, stone: 2, legendary: 2 }, 2)
+  const detail = parseSkillDetail(html, sneeze)
+  assert.equal(detail.learnerTotal, 2)
+  assert.deepEqual([detail.learners.default.length, detail.learners.stone.length, detail.learners.legendary.length], [2, 2, 2])
+  assert.equal(detail.learners.default[0].level, '26')
+  assert.equal(detail.learners.stone[0].source, 'stone')
+  assert.equal(detail.learners.legendary[1].displayName, '冰宠（夏天）')
+  assert.equal(new Set(detail.learners.default.map(record => record.url)).size, 1)
+})
+
+test('modern skill genuine zero counts stay available and partial or wrong source markup is rejected', () => {
+  const empty = parseSkillDetail(modernSkillShell('', { native: 0, blood: 0, stone: 0, legendary: 0 }, 0), sneeze)
+  assert.equal(empty.learningAvailable, true); assert.equal(empty.learnerTotal, 0)
+  assert.ok(Object.values(empty.learners).every(records => records.length === 0))
+  for (const html of [modernSneezeHtml.replace('20 / 20 个形态', '19 / 20 个形态'), modernSneezeHtml.replace('data-sd-s-methods="stone"', 'data-sd-s-methods="unknown"'), modernSneezeHtml.slice(0, modernSneezeHtml.indexOf('<div class="sd-s-learner"'))]) {
+    assert.throws(() => parseSkillDetail(html, currentSneeze), /Incomplete skill/)
+  }
+  assert.throws(() => parseSkillDetail(modernSkillShell(modernCard(), { native: 2, blood: 0, stone: 1, legendary: 1 }), sneeze), /Incomplete skill learner counts/)
+  assert.throws(() => parseSkillDetail(modernSneezeHtml.replace('id="sd-s-term-1004"', 'id="missing"'), currentSneeze), /mechanic link/)
+})
+
+test('skill page requests use the frozen API URL and verified headers, retaining canonical output URLs', async t => {
+  const { wikiRequestUrl, WIKI_USER_AGENT } = await import('../models/wiki.js')
+  const opts = await options(t, { forceRefresh: true, fetcher: async (url, init) => {
+    assert.equal(url, wikiRequestUrl(currentSneeze.url))
+    assert.equal(init.headers['User-Agent'], WIKI_USER_AGENT); assert.equal(init.headers.Accept, 'application/json')
+    assert.equal(init.redirect, 'error')
+    return apiSkillReply('打喷嚏', modernSneezeHtml)
+  } })
+  const detail = await getSkillDetail(currentSneeze, opts)
+  assert.equal(detail.url, currentSneeze.url); assert.equal(detail.learnerTotal, 20)
+  const catalog = await getSkillCatalog({ ...opts, fetcher: async (url, init) => {
+    assert.equal(new URL(url).searchParams.get('page'), '技能图鉴')
+    assert.equal(init.headers.Accept, 'application/json')
+    return apiSkillReply('技能图鉴', currentSkillCatalogHtml)
+  } })
+  assert.equal(catalog.skills.length, 608); assert.equal(catalog.stale, false)
+})
+
+test('unversioned fresh skill cache refreshes once while schema 2 cache retains its seven-day TTL', async t => {
+  const opts = await options(t)
+  const old = parseSkillDetail(sneezeHtml, sneeze, opts); delete old.schemaVersion
+  await fs.mkdir(path.dirname(detailFile(opts)), { recursive: true })
+  await fs.writeFile(detailFile(opts), JSON.stringify(old))
+  let calls = 0
+  const fetcher = async () => { calls++; return apiSkillReply('打喷嚏', modernSneezeHtml) }
+  const current = await getSkillDetail(currentSneeze, { ...opts, fetcher })
+  assert.equal(calls, 1); assert.equal(current.schemaVersion, 2); assert.equal(current.learnerTotal, 20)
+  const cached = await getSkillDetail(currentSneeze, { ...opts, fetcher })
+  assert.equal(calls, 1); assert.deepEqual(cached, current)
+  await getSkillDetail(currentSneeze, { ...opts, fetcher, now: NOW + WEEK })
+  assert.equal(calls, 2)
+})
+
+test('unversioned skill cache remains readable offline without overwriting old data', async t => {
+  const opts = await options(t)
+  const old = parseSkillDetail(sneezeHtml, sneeze, opts); delete old.schemaVersion
+  await fs.mkdir(path.dirname(detailFile(opts)), { recursive: true })
+  const before = JSON.stringify(old); await fs.writeFile(detailFile(opts), before)
+  const result = await getSkillDetail(currentSneeze, { ...opts, fetcher: async () => reply('blocked', 567) })
+  assert.equal(result.stale, true); assert.equal(result.learners.stone.length, 17)
+  assert.equal(await fs.readFile(detailFile(opts), 'utf8'), before)
+})
+
+test('skill API errors, title mismatch, 567, redirects and oversized bodies never poison a detail cache', async t => {
+  const opts = await options(t, { timeoutMs: 15 })
+  const failures = [
+    async () => reply(JSON.stringify({ error: { code: 'missingtitle' } })),
+    async () => apiSkillReply('抓挠', modernSneezeHtml),
+    async () => reply('blocked', 567),
+    async () => reply('{broken'),
+    async () => apiSkillReply('打喷嚏', ''),
+    async () => new Response(modernSneezeHtml, { headers: { 'content-length': String(11 * 1024 * 1024) } }),
+    async () => new Response('x'.repeat(10 * 1024 * 1024 + 1)),
+    async () => ({ ok: true, redirected: true, url: currentSneeze.url, text: async () => modernSneezeHtml }),
+    async () => ({ ok: true, url: 'https://evil.test/parse', text: async () => modernSneezeHtml }),
+    async () => new Promise(() => {}),
+    async () => ({ ok: true, text: () => new Promise(() => {}) })
+  ]
+  for (const fetcher of failures) {
+    await assert.rejects(getSkillDetail(currentSneeze, { ...opts, fetcher }), /Wiki|HTTP 567|large|Untrusted|timed out/)
+    await assert.rejects(fs.access(detailFile(opts)))
+  }
+  await getSkillDetail(currentSneeze, { ...opts, fetcher: async () => apiSkillReply('打喷嚏', modernSneezeHtml) })
+  const before = await fs.readFile(detailFile(opts), 'utf8')
+  for (const fetcher of failures) {
+    const fallback = await getSkillDetail(currentSneeze, { ...opts, forceRefresh: true, fetcher })
+    assert.equal(fallback.stale, true); assert.equal(fallback.learnerTotal, 20)
+    assert.equal(await fs.readFile(detailFile(opts), 'utf8'), before)
+  }
+})
+
+test('modern multi-source skill pages preserve all records and additive source labels without rendering dependencies', async () => {
+  const { buildSkillPages, renderSkillDex } = await import('../render/skill-dex-renderer.js')
+  const detail = parseSkillDetail(modernSkillShell(modernCard()), sneeze)
+  const pages = buildSkillPages(detail, 1)
+  assert.equal(pages.length, 3); assert.equal(pages[0].learnerTotal, 1); assert.equal(pages[0].total, 3)
+  assert.deepEqual(pages.flatMap(page => page.groups.flatMap(group => group.items.map(item => item.source))), ['default', 'stone', 'legendary'])
+  assert.ok(pages.some(page => page.groups.some(group => group.label === '传说')))
+  const payloads = []
+  const images = await renderSkillDex(detail, { pageSize: 1, cacheImage: async () => '', screenshot: async (_, page) => { payloads.push(page); return 'image' } })
+  assert.equal(images.length, 3); assert.equal(payloads.flatMap(page => page.groups.flatMap(group => group.items)).length, 3)
+})
+
+test('schema 2 skill cache with incomplete form records is refreshed instead of silently returned', async t => {
+  const opts = await options(t)
+  const cached = parseSkillDetail(modernSneezeHtml, currentSneeze, opts)
+  cached.learners.stone.pop()
+  await fs.mkdir(path.dirname(detailFile(opts)), { recursive: true })
+  await fs.writeFile(detailFile(opts), JSON.stringify(cached))
+  let calls = 0
+  const current = await getSkillDetail(currentSneeze, { ...opts, fetcher: async () => { calls++; return apiSkillReply('打喷嚏', modernSneezeHtml) } })
+  assert.equal(calls, 1); assert.equal(current.learners.stone.length, 19); assert.equal(current.stale, false)
+})
+
+test('missing learnerTotal and a removed schema 2 learner force a real cache refresh', async t => {
+  let calls = 0
+  const opts = await options(t, { fetcher: async () => { calls++; return apiSkillReply('打喷嚏', modernSneezeHtml) } })
+  await getSkillDetail(currentSneeze, opts)
+  const file = detailFile(opts)
+  const saved = JSON.parse(await fs.readFile(file, 'utf8'))
+  assert.equal(saved.schemaVersion, 2); assert.equal(saved.learnerTotal, 20)
+  delete saved.learnerTotal; saved.learners.stone.pop()
+  await fs.writeFile(file, JSON.stringify(saved)); calls = 0
+  const result = await getSkillDetail(currentSneeze, opts)
+  assert.equal(Object.values(result.learners).flat().length, 20)
+  assert.equal(result.learnerTotal, 20); assert.equal(calls, 1)
+  assert.equal(result.stale, false); assert.equal(result.schemaVersion, 2)
+  const persisted = JSON.parse(await fs.readFile(file, 'utf8'))
+  assert.equal(persisted.learnerTotal, 20); assert.equal(persisted.learners.stone.length, 19)
+})
+
+test('missing, null, noninteger and mismatched schema 2 totals are not fresh cache hits', async t => {
+  const opts = await options(t)
+  await fs.mkdir(path.dirname(detailFile(opts)), { recursive: true })
+  const valid = parseSkillDetail(modernSneezeHtml, currentSneeze, opts)
+  for (const badTotal of [undefined, null, -1, 20.5, '20', 19]) {
+    const saved = structuredClone(valid)
+    if (badTotal === undefined) delete saved.learnerTotal
+    else saved.learnerTotal = badTotal
+    await fs.writeFile(detailFile(opts), JSON.stringify(saved))
+    let calls = 0
+    const result = await getSkillDetail(currentSneeze, { ...opts, fetcher: async () => { calls++; return apiSkillReply('打喷嚏', modernSneezeHtml) } })
+    assert.equal(calls, 1, 'invalid total ' + String(badTotal) + ' must refetch')
+    assert.equal(result.learnerTotal, 20); assert.equal(result.stale, false)
+  }
+})
+
+test('new nrc parses supply schema 2 unique-form totals and their cache remains fresh', async t => {
+  const opts = await options(t)
+  const mixed = parseSkillDetail(tinyDetail(learnerCard() + learnerCard({ source: 'blood' }) + learnerCard({ source: 'default' })), sneeze, opts)
+  assert.equal(mixed.schemaVersion, 2); assert.equal(mixed.learnerTotal, 1)
+  assert.equal(Object.values(mixed.learners).flat().length, 3)
+  let calls = 0
+  const fetcher = async () => { calls++; return reply(sneezeHtml) }
+  const first = await getSkillDetail(sneeze, { ...opts, fetcher })
+  assert.equal(first.schemaVersion, 2); assert.equal(first.learnerTotal, 18)
+  const cached = await getSkillDetail(sneeze, { ...opts, fetcher })
+  assert.equal(calls, 1); assert.deepEqual(cached, first)
+})
+
+test('unknown learning data has an explicit null total in new nrc and sd-s caches', async t => {
+  const modernUnknown = modernSkillShell('').split('<div class="sd-s-learners">')[0] + '</div>'
+  for (const html of [tinyDetail(null), modernUnknown]) {
+    const opts = await options(t)
+    let calls = 0
+    const fetcher = async () => { calls++; return reply(html) }
+    const first = await getSkillDetail(sneeze, { ...opts, fetcher })
+    assert.equal(first.schemaVersion, 2); assert.equal(first.learningAvailable, false)
+    assert.ok(Object.hasOwn(first, 'learnerTotal')); assert.equal(first.learnerTotal, null)
+    assert.equal(Object.values(first.learners).flat().length, 0)
+    const cached = await getSkillDetail(sneeze, { ...opts, fetcher })
+    assert.equal(calls, 1); assert.deepEqual(cached, first)
+    const saved = JSON.parse(await fs.readFile(detailFile(opts), 'utf8')); delete saved.learnerTotal
+    await fs.writeFile(detailFile(opts), JSON.stringify(saved)); calls = 0
+    await getSkillDetail(sneeze, { ...opts, fetcher }); assert.equal(calls, 1)
+  }
+})
+
+test('new nrc and sd-s explicit zero learner totals remain valid cache hits', async t => {
+  const zeroHeader = '<div class="nrc-skill-total">共 0 只</div>' + ['default', 'blood', 'stone'].map(source =>
+    '<div class="nrc-skill-source-filter" data-skill-filter="' + source + '"><span class="nrc-skill-filter-count">0</span></div>').join('')
+  for (const html of [tinyDetail(zeroHeader), modernSkillShell('', { native: 0, blood: 0, stone: 0, legendary: 0 }, 0)]) {
+    const opts = await options(t)
+    let calls = 0
+    const fetcher = async () => { calls++; return reply(html) }
+    const first = await getSkillDetail(sneeze, { ...opts, fetcher })
+    assert.equal(first.schemaVersion, 2); assert.equal(first.learningAvailable, true); assert.equal(first.learnerTotal, 0)
+    const cached = await getSkillDetail(sneeze, { ...opts, fetcher })
+    assert.equal(calls, 1); assert.deepEqual(cached, first)
+  }
+})
+
+test('old unversioned cache without a total still falls back offline without rewriting it', async t => {
+  const opts = await options(t)
+  const old = parseSkillDetail(sneezeHtml, sneeze, opts)
+  delete old.schemaVersion; delete old.learnerTotal
+  await fs.mkdir(path.dirname(detailFile(opts)), { recursive: true })
+  const before = JSON.stringify(old); await fs.writeFile(detailFile(opts), before)
+  let calls = 0
+  const result = await getSkillDetail(sneeze, { ...opts, fetcher: async () => { calls++; return reply('blocked', 567) } })
+  assert.equal(calls, 1); assert.equal(result.stale, true)
+  assert.equal(Object.values(result.learners).flat().length, 18)
+  assert.equal(await fs.readFile(detailFile(opts), 'utf8'), before)
 })

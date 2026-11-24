@@ -3,10 +3,12 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createHash, randomUUID } from 'node:crypto'
+import { WIKI_USER_AGENT, wikiRequestUrl, wikiResponseHtml, wikiPageTitle } from './wiki.js'
 
 const WIKI_BASE = 'https://wiki.biligame.com'
 const CATALOG_URL = WIKI_BASE + '/nrc/' + encodeURIComponent('特性图鉴')
 const TTL = 7 * 86400000
+const DETAIL_SCHEMA_VERSION = 2
 const DEFAULT_CACHE = fileURLToPath(new URL('../data/trait_dex/', import.meta.url))
 const SNAPSHOT = new URL('./trait-dex-data.json', import.meta.url)
 const inflight = new Map()
@@ -90,7 +92,7 @@ const icon = (node, base) => {
   const img = byTag(node, 'img')[0]
   return absolute(img?.attrs['data-src'] || img?.attrs.src, base)
 }
-const typeText = node => (label(node) || clean(byTag(node, 'img')[0]?.attrs.alt) || clean(node?.attrs?.title)).replace(/系$/, '')
+const typeText = node => (label(node) || clean(node?.attrs['aria-label'] || node?.attrs.title || byTag(node, 'img')[0]?.attrs.alt)).replace(/系$/, '')
 function pageUrl(root, fallback) {
   const meta = byTag(root, 'meta').find(node => node.attrs.property === 'og:url')
   const canonical = byTag(root, 'link').find(node => node.attrs.rel === 'canonical')
@@ -138,9 +140,60 @@ export function parseTraitCatalog(html, options = {}) {
   return result
 }
 
+function parseModernTrait(root, trait, options, base) {
+  const section = first(root, 'sd-t-page')
+  const summary = first(section, 'sd-t-summary')
+  const owners = first(section, 'sd-t-bearers')
+  if (!summary || !owners || [section, summary, owners].some(node => !node.closed)) throw new Error('Incomplete trait detail markup')
+  const primary = clean(section.attrs['data-sd-element']).replace(/系$/, '')
+  const parsed = {
+    ...traitFields(trait),
+    id: clean(section.attrs['data-sd-key']) || String(trait.id ?? ''),
+    name: label(first(summary, 'sd-t-identity-name')),
+    type: clean(trait.type) || primary,
+    secondaryType: clean(trait.secondaryType) || primary,
+    description: label(first(summary, 'sd-t-description')),
+    icon: icon(first(summary, 'sd-t-icon'), base) || String(trait.icon ?? ''),
+    url: absolute(trait.url || base, base),
+    owners: [],
+    total: 0,
+    schemaVersion: DETAIL_SCHEMA_VERSION,
+    fetchedAt: new Date(clock(options)).toISOString(),
+    stale: false
+  }
+  for (const card of all(owners, 'sd-t-bearer')) {
+    const pet = first(card, 'sd-t-bearer-name')
+    const types = all(first(card, 'sd-t-bearer-types'), 'sd-type').map(typeText).filter(Boolean)
+    const entry = {
+      ...person(label(pet), label(first(card, 'sd-t-bearer-form'))),
+      number: label(first(card, 'sd-t-bearer-number')).replace(/^NO\.?\s*/i, ''),
+      url: link(pet, base),
+      icon: icon(first(card, 'sd-t-bearer-avatar'), base),
+      types: [...new Set(types.length ? types : String(card.attrs['data-sd-t-elements'] || '').split(/[|,\s]+/).map(clean).filter(Boolean))]
+    }
+    if (!card.closed || !entry.name || !entry.url) throw new Error('Incomplete trait owner')
+    parsed.owners.push(entry)
+  }
+  parsed.owners = unique(parsed.owners, item => item.url + '\0' + item.displayName)
+  const total = label(first(owners, 'sd-t-total')).match(/^(\d+)\s*个形态$/)
+  const resultNode = first(owners, 'sd-t-result')
+  const result = label(resultNode).match(/^共\s*(\d+)\s*个形态$/)
+  const filters = all(owners, 'sd-t-filter')
+  if (!total || Number(total[1]) !== parsed.owners.length || (resultNode && (!result || Number(result[1]) !== parsed.owners.length)) ||
+    filters.some(node => {
+      const count = label(first(node, 'sd-t-filter-count'))
+      const type = node.attrs['data-sd-t-type']
+      const actual = type ? parsed.owners.filter(owner => owner.types.includes(type)).length : parsed.owners.length
+      return !/^\d+$/.test(count) || Number(count) !== actual
+    })) throw new Error('Incomplete trait owner counts')
+  parsed.total = parsed.owners.length
+  if (!validTrait(parsed) || (trait.name && norm(parsed.name) !== norm(trait.name))) throw new Error('Invalid or empty trait detail')
+  return parsed
+}
 export function parseTraitDetail(html, trait = {}, options = {}) {
   const root = tree(html)
   const base = options.baseUrl || pageUrl(root, trait.url || CATALOG_URL)
+  if (first(root, 'sd-t-page')) return parseModernTrait(root, trait, options, base)
   const detailSection = first(root, 'nrc-feature-detail')
   const ownersSection = first(root, 'nrc-feature-owners')
   const summary = first(root, 'nrc-feature-summary') || detailSection || root
@@ -159,6 +212,7 @@ export function parseTraitDetail(html, trait = {}, options = {}) {
     url: absolute(trait.url || base, base),
     owners: [],
     total: 0,
+    schemaVersion: DETAIL_SCHEMA_VERSION,
     fetchedAt: new Date(clock(options)).toISOString(),
     stale: false
   }
@@ -189,14 +243,18 @@ function snapshot() {
 export function searchTraits(keyword, traits = snapshot().traits) {
   const query = norm(keyword)
   if (!query) return []
-  return traits.filter(trait => [trait.name, trait.description].some(value => norm(value).includes(query)))
+  return traits.filter(trait => [trait.name, trait.type, trait.secondaryType, trait.description].some(value => norm(value).includes(query)))
     .sort((a, b) => Number(norm(b.name) === query) - Number(norm(a.name) === query))
 }
 export function findTrait(keyword, traits = snapshot().traits) {
   const query = norm(keyword)
   if (!query) return { trait: null, candidates: [] }
   const exact = traits.filter(trait => norm(trait.name) === query)
-  const candidates = exact.length ? exact : traits.filter(trait => norm(trait.name).includes(query))
+  if (exact.length > 1) return { trait: null, candidates: exact }
+  const pages = traits.filter(trait => {
+    try { return norm(wikiPageTitle(trait.url)) === query } catch { return false }
+  })
+  const candidates = pages.length === 1 ? pages : exact.length ? exact : pages.length ? pages : traits.filter(trait => norm(trait.name).includes(query))
   return candidates.length === 1 ? { trait: candidates[0], candidates: [] } : { trait: null, candidates }
 }
 function clock(options) {
@@ -284,7 +342,7 @@ async function request(url, options, binary = false) {
     timer = setTimeout(() => { controller.abort(); reject(new Error('Trait request timed out')) }, timeout)
   })
   const work = async () => {
-    const response = await fetcher(url, { signal: controller.signal, redirect: 'error', headers: { 'User-Agent': 'rocom-plugin trait-dex', Accept: binary ? 'image/png,image/jpeg,image/gif,image/webp' : 'text/html' } })
+    const response = await fetcher(binary ? url : wikiRequestUrl(url), { signal: controller.signal, redirect: 'error', headers: { 'User-Agent': binary ? 'rocom-plugin trait-dex' : WIKI_USER_AGENT, Accept: binary ? 'image/png,image/jpeg,image/gif,image/webp' : 'application/json' } })
     if (!response?.ok) throw new Error('HTTP ' + (response?.status ?? 'error'))
     const validate = binary ? trustedImage : trustedPage
     if (response.redirected || (response.url && !validate(response.url))) throw new Error('Untrusted response URL')
@@ -292,7 +350,8 @@ async function request(url, options, binary = false) {
       const type = response.headers?.get?.('content-type')?.split(';')[0].trim().toLowerCase()
       if (type && !['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/octet-stream'].includes(type)) throw new Error('Unsupported image type')
     }
-    return readBody(response, binary ? 5 * 1024 * 1024 : 10 * 1024 * 1024, binary)
+    const body = await readBody(response, binary ? 5 * 1024 * 1024 : 10 * 1024 * 1024, binary)
+    return binary ? body : wikiResponseHtml(body, url)
   }
   try { return await Promise.race([work(), expired]) }
   finally { clearTimeout(timer); controller.abort() }
@@ -326,7 +385,7 @@ export async function getTraitDetail(trait, options = {}) {
   const file = path.join(cacheRoot(options), 'details', digest(trait.url) + '.json')
   const saved = await readJson(file)
   const old = validDetail(saved, trait) ? saved : null
-  if (old && !options.forceRefresh && !options.refresh && fresh(old, clock(options))) return { ...old, stale: false }
+  if (old?.schemaVersion === DETAIL_SCHEMA_VERSION && !options.forceRefresh && !options.refresh && fresh(old, clock(options))) return { ...old, stale: false }
   const fetcher = options.fetcher || globalThis.fetch
   const key = 'detail:' + file + ':' + fetcherId(fetcher)
   const result = await merged(key, async () => {

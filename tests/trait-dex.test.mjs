@@ -50,11 +50,12 @@ const tinyDetail = (owners, total = '共 0 个精灵形态') => '<div class="nrc
   '<div class="nrc-skill-section-title">拥有该特性的精灵</div><div class="nrc-skill-total">' + total + '</div></div>' +
   '<div class="nrc-skill-pet-grid nrc-feature-owner-grid">' + owners + '</div></div></div></div></div>'
 
-test('catalog fixture yields all 243 complete traits and a matching sourced snapshot', () => {
+test('legacy catalog fixture preserves 243 complete traits independently of the current snapshot', () => {
   assert.equal(traits.length, 243)
   assert.equal(new Set(traits.map(trait => trait.id)).size, 243)
   assert.equal(new Set(traits.map(trait => trait.name)).size, 243)
-  assert.deepEqual(snapshot.traits, traits)
+  assert.equal(snapshot.traits.length, 260)
+  assert.ok(traits.every(trait => snapshot.traits.some(current => current.url === trait.url)))
   assert.match(snapshot.source, /^https:\/\/wiki\.biligame\.com\/nrc\//)
   assert.ok(Number.isFinite(Date.parse(snapshot.fetchedAt)))
   for (const trait of traits) {
@@ -160,7 +161,7 @@ test('bundled catalog is available offline without fetching while fresh', async 
   let calls = 0
   const opts = await options(t, { fetcher: async () => { calls++; throw new Error('offline') } })
   const result = await getTraitCatalog(opts)
-  assert.equal(result.traits.length, 243)
+  assert.equal(result.traits.length, 260)
   assert.equal(result.stale, false)
   assert.equal(calls, 0)
 })
@@ -320,4 +321,146 @@ test('fresh bundled catalog results cannot mutate the shared snapshot', async t 
   const second = await getTraitCatalog(opts)
   assert.equal(second.traits[0].name, '最好的伙伴')
   assert.equal(second.traits[0].description, '造成克制伤害后，获得攻防速+20%，并回复2能量。')
+})
+
+const [currentTraitCatalogHtml, modernPartnerHtml, modernWindHtml] = await Promise.all([
+  fs.readFile(new URL('./fixtures/trait-current-catalog.html', import.meta.url), 'utf8'),
+  fs.readFile(new URL('./fixtures/trait-modern-partner.html', import.meta.url), 'utf8'),
+  fs.readFile(new URL('./fixtures/trait-modern-wind.html', import.meta.url), 'utf8')
+])
+const currentTraits = parseTraitCatalog(currentTraitCatalogHtml)
+const currentPartner = currentTraits.find(trait => trait.name === '最好的伙伴')
+const currentWind = currentTraits.find(trait => trait.name === '顺风')
+const apiTraitReply = (title, html) => reply(JSON.stringify({ parse: { title, text: { '*': html } } }))
+const modernOwner = ({ form = '春天', url = '/nrc/冰宠' } = {}) => '<div class="sd-t-bearer" data-sd-t-elements="冰|翼">' +
+  '<span class="sd-t-bearer-number">No. 001</span><div class="sd-t-bearer-name"><a href="' + url + '">冰宠</a></div>' +
+  '<div class="sd-t-bearer-form">' + form + '</div><div class="sd-t-bearer-types"><span class="sd-type" aria-label="冰系"></span><span class="sd-type" title="翼系"></span></div></div>'
+const modernTraitShell = (cards, total = 1) => '<div class="sd-page sd-t-page" data-sd-kind="trait" data-sd-key="skill_000045" data-sd-element="翼系">' +
+  '<div class="sd-t-summary"><div class="sd-t-identity-name">顺风</div><div class="sd-t-description">完整效果。</div></div>' +
+  '<div class="sd-t-bearers"><span class="sd-t-total">' + total + ' 个形态</span><span class="sd-t-result">共 ' + total + ' 个形态</span>' + cards + '</div></div>'
+
+test('current trait catalog has 260 entries and searches both primary and secondary types', () => {
+  assert.equal(currentTraits.length, 260); assert.equal(snapshot.traits.length, 260)
+  assert.equal(new Set(currentTraits.map(trait => trait.url)).size, 260)
+  assert.equal(searchTraits('深层侵蚀', currentTraits).length, 1); assert.equal(searchTraits('深层侵蚀', snapshot.traits).length, 1)
+  assert.equal(searchTraits('深层侵蚀', traits).length, 0)
+  assert.equal(searchTraits('光', currentTraits).length, 21)
+  assert.ok(searchTraits('光', currentTraits).some(trait => trait.name === '最好的伙伴'))
+  const dual = [{ name: '专属', description: '完整效果', type: '冰', secondaryType: '翼' }]
+  assert.equal(searchTraits('冰', dual).length, 1); assert.equal(searchTraits('翼', dual).length, 1)
+})
+
+test('current partner detail keeps canonical fields and its one complete bearer', () => {
+  const detail = parseTraitDetail(modernPartnerHtml, currentPartner)
+  assert.equal(detail.schemaVersion, 2); assert.equal(detail.name, '最好的伙伴')
+  assert.equal(detail.type, '光'); assert.equal(detail.secondaryType, '光')
+  assert.equal(detail.description, '造成克制伤害后，获得攻防速+20%，并回复2能量。')
+  assert.equal(detail.total, 1); assert.equal(detail.owners[0].displayName, '迪莫')
+  assert.equal(detail.owners[0].number, '001'); assert.deepEqual(detail.owners[0].types, ['光'])
+  assert.ok(detail.owners[0].icon.startsWith('https://patchwiki.biligame.com/'))
+  assert.equal(detail.url, currentPartner.url)
+})
+
+test('current wind detail retains all 12 named, numbered and typed seasonal forms', () => {
+  const detail = parseTraitDetail(modernWindHtml, currentWind)
+  assert.equal(detail.type, '翼'); assert.equal(detail.secondaryType, '翼')
+  assert.equal(detail.description, '若先于敌方攻击，本次技能威力+50%。')
+  assert.equal(detail.total, 12); assert.equal(new Set(detail.owners.map(owner => owner.url)).size, 12)
+  for (const name of ['雪绒鸟', '冬羽雀', '岚鸟']) {
+    const forms = detail.owners.filter(owner => owner.name === name)
+    assert.equal(forms.length, 4)
+    assert.deepEqual(new Set(forms.map(owner => owner.formLabel)), new Set(['春天的样子', '夏天的样子', '秋天的样子', '本来的样子']))
+  }
+  for (const owner of detail.owners) { assert.ok(owner.number && owner.icon); assert.deepEqual(owner.types, ['翼']) }
+})
+
+test('modern trait unique-form dedup preserves same URL forms and genuine zero owners', () => {
+  const detail = parseTraitDetail(modernTraitShell(modernOwner() + modernOwner({ form: '夏天' }) + modernOwner(), 2), gale)
+  assert.equal(detail.total, 2); assert.equal(detail.owners[1].displayName, '冰宠（夏天）')
+  assert.deepEqual(detail.owners[0].types, ['冰', '翼']); assert.equal(detail.owners[0].number, '001')
+  const zero = parseTraitDetail(modernTraitShell('', 0), gale)
+  assert.equal(zero.total, 0); assert.deepEqual(zero.owners, [])
+})
+
+test('modern trait count mismatch and truncated or missing bearer sections reject partial data', () => {
+  for (const html of [modernWindHtml.replace('12 个形态', '11 个形态'), modernWindHtml.slice(0, modernWindHtml.indexOf('<div class="sd-t-bearer"')), modernWindHtml.replace('sd-t-bearers"', 'sd-t-missing"')]) {
+    assert.throws(() => parseTraitDetail(html, currentWind), /Incomplete trait/)
+  }
+  assert.throws(() => parseTraitDetail(modernTraitShell(modernOwner(), 2), gale), /Incomplete trait owner counts/)
+  assert.throws(() => parseTraitDetail(modernTraitShell(modernOwner()).replace('共 1 个形态', '共 2 个形态'), gale), /Incomplete trait owner counts/)
+})
+
+test('trait requests use public API JSON and preserve canonical Wiki URLs', async t => {
+  const { wikiRequestUrl, WIKI_USER_AGENT } = await import('../models/wiki.js')
+  const opts = await options(t, { forceRefresh: true, fetcher: async (url, init) => {
+    assert.equal(url, wikiRequestUrl(currentWind.url)); assert.equal(init.redirect, 'error')
+    assert.equal(init.headers['User-Agent'], WIKI_USER_AGENT); assert.equal(init.headers.Accept, 'application/json')
+    return apiTraitReply('顺风', modernWindHtml)
+  } })
+  const detail = await getTraitDetail(currentWind, opts)
+  assert.equal(detail.total, 12); assert.equal(detail.url, currentWind.url)
+  const catalog = await getTraitCatalog({ ...opts, fetcher: async (url, init) => {
+    assert.equal(new URL(url).searchParams.get('page'), '特性图鉴'); assert.equal(init.headers.Accept, 'application/json')
+    return apiTraitReply('特性图鉴', currentTraitCatalogHtml)
+  } })
+  assert.equal(catalog.traits.length, 260); assert.equal(catalog.stale, false)
+})
+
+test('unversioned fresh trait cache upgrades once and current version keeps its TTL', async t => {
+  const opts = await options(t)
+  const old = parseTraitDetail(galeHtml, gale, opts); delete old.schemaVersion
+  const file = detailFile(opts, gale); await fs.mkdir(path.dirname(file), { recursive: true }); await fs.writeFile(file, JSON.stringify(old))
+  let calls = 0
+  const fetcher = async () => { calls++; return apiTraitReply('顺风', modernWindHtml) }
+  const current = await getTraitDetail(currentWind, { ...opts, fetcher })
+  assert.equal(calls, 1); assert.equal(current.schemaVersion, 2); assert.equal(current.total, 12)
+  const cached = await getTraitDetail(currentWind, { ...opts, fetcher }); assert.equal(calls, 1); assert.deepEqual(cached, current)
+  await getTraitDetail(currentWind, { ...opts, fetcher, now: NOW + WEEK }); assert.equal(calls, 2)
+})
+
+test('unversioned trait cache still returns offline fallback without deleting or overwriting it', async t => {
+  const opts = await options(t)
+  const old = parseTraitDetail(galeHtml, gale, opts); delete old.schemaVersion
+  const file = detailFile(opts, gale); await fs.mkdir(path.dirname(file), { recursive: true })
+  const before = JSON.stringify(old); await fs.writeFile(file, before)
+  const result = await getTraitDetail(currentWind, { ...opts, fetcher: async () => reply('blocked', 567) })
+  assert.equal(result.stale, true); assert.equal(result.total, 12); assert.equal(await fs.readFile(file, 'utf8'), before)
+})
+
+test('trait API error, wrong title, 567, redirect, oversized response and timeouts preserve last good cache', async t => {
+  const opts = await options(t, { timeoutMs: 15 })
+  const file = detailFile(opts, currentWind)
+  const failures = [
+    async () => reply(JSON.stringify({ error: { code: 'missingtitle' } })),
+    async () => apiTraitReply('最好的伙伴', modernWindHtml),
+    async () => reply('blocked', 567),
+    async () => apiTraitReply('顺风', ''),
+    async () => reply('{broken'),
+    async () => new Response(modernWindHtml, { headers: { 'content-length': String(11 * 1024 * 1024) } }),
+    async () => new Response('x'.repeat(10 * 1024 * 1024 + 1)),
+    async () => ({ ok: true, redirected: true, url: currentWind.url, text: async () => modernWindHtml }),
+    async () => ({ ok: true, url: 'https://evil.test/parse', text: async () => modernWindHtml }),
+    async () => new Promise(() => {}),
+    async () => ({ ok: true, text: () => new Promise(() => {}) })
+  ]
+  for (const fetcher of failures) {
+    await assert.rejects(getTraitDetail(currentWind, { ...opts, fetcher }), /Wiki|HTTP 567|large|Untrusted|timed out/)
+    await assert.rejects(fs.access(file))
+  }
+  await getTraitDetail(currentWind, { ...opts, fetcher: async () => apiTraitReply('顺风', modernWindHtml) })
+  const before = await fs.readFile(file, 'utf8')
+  for (const fetcher of failures) {
+    const result = await getTraitDetail(currentWind, { ...opts, forceRefresh: true, fetcher })
+    assert.equal(result.stale, true); assert.equal(result.total, 12); assert.equal(await fs.readFile(file, 'utf8'), before)
+  }
+})
+
+test('current trait pages and screenshot stubs retain all owners without art-template', async () => {
+  const { buildTraitPages, renderTraitDex } = await import('../render/trait-dex-renderer.js')
+  const detail = parseTraitDetail(modernWindHtml, currentWind)
+  const pages = buildTraitPages(detail, 5)
+  assert.equal(pages.length, 3); assert.equal(pages.flatMap(page => page.owners).length, 12)
+  const payloads = []
+  const images = await renderTraitDex(detail, { pageSize: 5, cacheImage: async () => '', screenshot: async (_, page) => { payloads.push(page); return 'image' } })
+  assert.equal(images.length, 3); assert.equal(payloads.flatMap(page => page.owners).length, 12)
 })

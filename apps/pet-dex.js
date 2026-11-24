@@ -1,5 +1,5 @@
 import { BaseApp, log } from '../components/index.js'
-import { displayName, searchPets, findPet, findPetByNumber, getPetDetail, buildPetDexData } from '../models/pet-dex.js'
+import { displayName, searchPets, findPet, findPetByNumber, getPetDetail, buildPetDexData, skillLearningLabel } from '../models/pet-dex.js'
 import { renderPetDex } from '../render/pet-dex-renderer.js'
 
 /** 精灵图鉴查询：搜索、详情、编号定位。 */
@@ -81,6 +81,7 @@ export class RocomPetDex extends BaseApp {
       detail = await getPetDetail(pet)
     } catch (err) {
       log.w('[rocom] 精灵详情抓取失败：', err?.message || err)
+      if (err?.code === 'PET_DETAIL_UPGRADE_REQUIRED') return e.reply(`${displayName(pet)} 的旧详情缓存需要升级，但抓取失败，暂不可提供校正后的详情，请稍后再试。`)
       return e.reply(`抓取 ${displayName(pet)} 的详情页失败，请稍后再试。`)
     }
     if (!detail) return e.reply(`未能获取 ${displayName(pet)} 的详情数据。`)
@@ -102,7 +103,7 @@ export class RocomPetDex extends BaseApp {
     for (const p of detail.pills || []) lines.push(`${p.key}：${p.value}`)
     for (const b of detail.branches || []) lines.push(`进化：${b.nodes.map((n) => n.name + (n.current ? '（当前）' : '')).join(' → ')}`)
     const skills = detail.skills || []
-    if (skills.length) lines.push(`技能 ${skills.length} 个：${skills.map((s) => s.name).join('、')}`)
+    if (skills.length) lines.push(`技能 ${skills.length} 个：${skills.map((s) => s.name + (skillLearningLabel(s) ? `（${skillLearningLabel(s)}）` : '')).join('、')}`)
     lines.push('（图片渲染失败，文字兜底）')
     return lines.join('\n')
   }

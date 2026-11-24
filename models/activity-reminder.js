@@ -56,13 +56,20 @@ export function parseActivityTime(value) {
   }
   if (!EXPLICIT_TIME_RE.test(text)) return null
   date = new Date(text)
-  return Number.isFinite(date.getTime()) ? date : null
+  if (!Number.isFinite(date.getTime())) return null
+  const parts = text.match(new RegExp("^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2})(?::(\\d{2})(?:\\.(\\d{1,3}))?)?(Z|[+-]\\d{2}:?\\d{2})$", "i"))
+  if (!parts) return null
+  const zone = parts[8].replace(':', '').toUpperCase()
+  const offset = zone === 'Z' ? 0 : (zone[0] === '-' ? -1 : 1) * (Number(zone.slice(1,3)) * 60 + Number(zone.slice(3,5)))
+  const shifted = new Date(date.getTime() + offset * 60000)
+  const actual = [shifted.getUTCFullYear(), shifted.getUTCMonth()+1, shifted.getUTCDate(), shifted.getUTCHours(), shifted.getUTCMinutes(), shifted.getUTCSeconds(), shifted.getUTCMilliseconds()]
+  const expected = [Number(parts[1]), Number(parts[2]), Number(parts[3]), Number(parts[4]), Number(parts[5]), Number(parts[6] || 0), Number((parts[7] || '').padEnd(3,'0') || 0)]
+  return actual.every((value,i) => value === expected[i]) ? date : null
 }
 
 function parseUpdatedAt(value) {
   if (typeof value !== 'string' || !EXPLICIT_TIME_RE.test(value.trim())) return null
-  const date = new Date(value.trim())
-  return Number.isFinite(date.getTime()) ? date : null
+  return parseActivityTime(value.trim())
 }
 
 const pad = (number) => String(number).padStart(2, '0')
@@ -74,12 +81,29 @@ export function formatChinaDateTime(value) {
   return `${china.getUTCFullYear()}-${pad(china.getUTCMonth() + 1)}-${pad(china.getUTCDate())} ${pad(china.getUTCHours())}:${pad(china.getUTCMinutes())}`
 }
 
+export function validateActivityCacheRecords(cache) {
+  const invalid = reason => ({ ok: false, reason, records: [] })
+  if (!isObject(cache) || cache.schemaVersion !== 2 || !Array.isArray(cache.records) || !Array.isArray(cache.active) || !Array.isArray(cache.upcoming) || (cache.pending != null && !Array.isArray(cache.pending)) || !isObject(cache.source) || cache.source.kind !== 'wiki-registry') return invalid('shape')
+  const { registeredCount, indexCount, visibleCount } = cache.source
+  if (![registeredCount, indexCount, visibleCount].every(value => Number.isSafeInteger(value) && value >= 0) || registeredCount !== indexCount || visibleCount > registeredCount || visibleCount !== cache.records.length || visibleCount > 20000 || !parseUpdatedAt(cache.source.dataVersionAt)) return invalid('shape')
+  const result = [], seen = new Set()
+  const canonical = value => value === null ? null : typeof value === 'string' && EXPLICIT_TIME_RE.test(value) ? parseActivityTime(value) : undefined
+  for (const row of cache.records) {
+    if (!isObject(row) || typeof row.id !== 'string' || !/^[A-Za-z0-9_-]{1,96}$/.test(row.id) || seen.has(row.id) || typeof row.title !== 'string' || !row.title.trim() || row.title.length > 240 || Array.from(row.title).some(char => char.charCodeAt(0) < 32) || typeof row.category !== 'string' || !row.category.trim()) return invalid('corrupt')
+    if (!Object.hasOwn(row, 'startAt') || !Object.hasOwn(row, 'endAt') || typeof row.timingUnknown !== 'boolean') return invalid('corrupt')
+    const start = canonical(row.startAt), end = canonical(row.endAt)
+    if (start === undefined || end === undefined || row.startAt !== null && !start || row.endAt !== null && !end || row.timingUnknown !== (!start || !end) || start && end && end <= start) return invalid('corrupt')
+    seen.add(row.id)
+    result.push({ ...row, title: row.title.trim(), category: row.category.trim(), startAt: start?.toISOString() || null, endAt: end?.toISOString() || null, start: start ? formatChinaDateTime(start) : '', end: end ? formatChinaDateTime(end) : '' })
+  }
+  return { ok: true, reason: 'ok', records: result }
+}
 function normalizeActivity(item) {
-  if (!isObject(item)) return null
+  if (!isObject(item) || !['string', 'number'].includes(typeof item.id) || typeof item.title !== 'string' || item.timingUnknown === true) return null
   const id = cleanId(item.id)
   const title = cleanId(item.title)
-  const startAt = parseActivityTime(item.start) || parseActivityTime(item.startAt)
-  const endAt = parseActivityTime(item.end) || parseActivityTime(item.endAt)
+  const startAt = parseActivityTime(item.startAt) || parseActivityTime(item.start)
+  const endAt = parseActivityTime(item.endAt) || parseActivityTime(item.end)
   if (!id || !title || !startAt || !endAt || endAt <= startAt) return null
   return {
     id,
@@ -92,6 +116,7 @@ function normalizeActivity(item) {
     end: cleanId(item.end) || formatChinaDateTime(endAt),
     startAt: startAt.toISOString(),
     endAt: endAt.toISOString(),
+    conditions: cleanId(item.conditions || item.prerequisite || item.description),
     cover: typeof item.cover === 'string' ? item.cover : ''
   }
 }
@@ -104,6 +129,7 @@ export function readActivityReminderCache({ cachePath, now = new Date(), cacheMa
 
   let parsed
   try {
+    if (fs.statSync(cachePath).size > 8 * 1024 * 1024) return { ok: false, reason: 'corrupt', activities: [] }
     parsed = JSON.parse(fs.readFileSync(cachePath, 'utf8'))
   } catch {
     return { ok: false, reason: 'corrupt', activities: [] }
@@ -117,8 +143,11 @@ export function readActivityReminderCache({ cachePath, now = new Date(), cacheMa
   if (age < 0) return { ok: false, reason: 'future', activities: [] }
   if (age > maxAge * HOUR_MS) return { ok: false, reason: 'stale', activities: [] }
 
+  const validated = parsed.schemaVersion === 2 ? validateActivityCacheRecords(parsed) : null
+  if (validated && !validated.ok) return { ok: false, reason: validated.reason, activities: [] }
+  const candidates = validated ? validated.records : [...parsed.active, ...parsed.upcoming]
   const activities = new Map()
-  for (const raw of [...parsed.active, ...parsed.upcoming]) {
+  for (const raw of candidates) {
     const item = normalizeActivity(raw)
     if (!item) continue
     const key = JSON.stringify([item.id, item.startAt, item.endAt])
@@ -127,6 +156,14 @@ export function readActivityReminderCache({ cachePath, now = new Date(), cacheMa
   return {
     ok: true,
     reason: 'ok',
+    legacy: parsed.schemaVersion !== 2,
+    sourceVersionText: parseUpdatedAt(parsed.source?.dataVersionAt) ? formatChinaDateTime(new Date(parsed.source.dataVersionAt)) : '未记录',
+    pendingCount: (parsed.schemaVersion === 2 ? candidates : (Array.isArray(parsed.pending) ? parsed.pending : [])).filter(item => {
+      const end = parseActivityTime(item?.endAt) || parseActivityTime(item?.end)
+      const start = parseActivityTime(item?.startAt) || parseActivityTime(item?.start)
+      return item?.id && item?.title && (item.timingUnknown || !start || !end) && (!end || end > current) && (!start || start - current <= 14 * 24 * HOUR_MS)
+    }).length,
+    finiteActiveCount: activeActivitiesAt([...activities.values()], current).length,
     updatedAt: updatedAt.toISOString(),
     updatedAtText: formatChinaDateTime(updatedAt),
     activities: [...activities.values()]
@@ -136,6 +173,7 @@ export function readActivityReminderCache({ cachePath, now = new Date(), cacheMa
 export function activeActivitiesAt(activities, now = new Date()) {
   const current = resolveNow(now).getTime()
   return (Array.isArray(activities) ? activities : []).filter((item) => {
+    if (!isObject(item) || item.timingUnknown === true) return false
     const start = new Date(item.startAt).getTime()
     const end = new Date(item.endAt).getTime()
     return Number.isFinite(start) && Number.isFinite(end) && start <= current && current < end
@@ -190,6 +228,7 @@ export function selectDueReminderItems({ activities, now = new Date(), hoursBefo
         endAt: activity.endAt,
         leftText: leftText(activity.endAt, current),
         hoursBefore: stage,
+        conditions: activity.conditions,
         cover: activity.cover
       }
     })
@@ -354,6 +393,7 @@ export async function runActivityReminderCycle({
       const data = {
         nowText: formatChinaDateTime(sendAt),
         updatedAt: cache.updatedAtText,
+        sourceVersionText: cache.sourceVersionText,
         items: due.map((entry) => entry.item)
       }
       try {
