@@ -100,6 +100,27 @@ export function parseItems(html) {
   return items
 }
 
+/**
+ * 商品的持续时间：整天（四轮全可售）、连续多轮、不连续多轮或仅当前一轮。
+ * 页面只按轮次标注，不提供跨天信息，因此整天即当日 08:00-24:00。
+ */
+export function durationOf(rounds = []) {
+  const set = new Set(rounds)
+  const ids = slots.filter((slot) => set.has(slot.id)).map((slot) => slot.id)
+  if (!ids.length) return { count: 0, fullDay: false, contiguous: false, text: '', endsAt: '' }
+  const fullDay = ids.length === slots.length
+  const contiguous = ids.every((id, index) => index === 0 || id === ids[index - 1] + 1)
+  const last = slots[ids[ids.length - 1] - 1]
+  const text = fullDay ? '整天' : ids.length > 1
+    ? '第' + ids[0] + (ids.length === 2 ? '-' : '-') + ids[ids.length - 1] + '轮'
+    : ''
+  return {
+    count: ids.length, fullDay, contiguous,
+    text: contiguous ? text : ids.length > 1 ? '第' + ids.join('、') + '轮' : '',
+    endsAt: contiguous && ids.length > 1 && last ? last.end : ''
+  }
+}
+
 /** 只展示当前轮次商品，快照过期时不拿上一轮充数 */
 export function parseMerchantSnapshot(html, now = new Date()) {
   const slot = activeSlot(now)
@@ -119,10 +140,14 @@ export function parseMerchantSnapshot(html, now = new Date()) {
     result.notice = '数据源尚未更新到当前北京时间轮次，正在刷新中；暂不展示上一轮商品，请稍后再试。'
     return result
   }
-  const all = parseItems(html).map((item) => ({
-    ...item, batch: slot.id, state: '在售', long: slots.every((value) => item.rounds.includes(value.id)),
-    hot: false, worth: false, timeText: slot.start + ' - ' + slot.end
-  }))
+  const all = parseItems(html).map((item) => {
+    const duration = durationOf(item.rounds)
+    return {
+      ...item, batch: slot.id, state: '在售', long: duration.fullDay,
+      durationRounds: duration.count, durationText: duration.text, endsAtText: duration.endsAt,
+      hot: false, worth: false, timeText: slot.start + ' - ' + slot.end
+    }
+  })
   result.goods = all.filter((item) => item.rounds.includes(slot.id))
   result.all = result.goods
   return result

@@ -78,6 +78,7 @@
   }
   .tag.hot { color: #b5532a; background: #fbe4d6; border-color: #f2cdb8; }
   .tag.worth { color: #8a6a1e; background: #fdf0cc; border-color: #f0dca2; }
+  .tag.dur { color: #4a6b5a; background: #e8f2ea; border-color: #cfe3d6; }
 
   .pricebox { text-align: right; flex: none; padding-left: 8px; }
   .price {
@@ -116,7 +117,7 @@
         {{if item.img}}<img src="{{item.img}}" alt="{{item.name}}">{{else}}<span>{{item.name[0]}}</span>{{/if}}
       </div>
       <div class="info">
-        <div class="name">{{item.name}}{{if item.hot}}<span class="tag hot">热门</span>{{/if}}{{if item.worth}}<span class="tag worth">稀有</span>{{/if}}</div>
+        <div class="name">{{item.name}}{{if item.hot}}<span class="tag hot">热门</span>{{/if}}{{if item.worth}}<span class="tag worth">稀有</span>{{/if}}{{if item.durationText}}<span class="tag dur">{{item.durationText}}{{if item.endsAtText}} · 至{{item.endsAtText}}{{/if}}</span>{{/if}}</div>
         {{if item.content}}<div class="desc">{{item.content}}</div>{{/if}}
         <div class="meta">
           {{each item.tags t}}<span class="tag">{{t}}</span>{{/each}}
