@@ -134,8 +134,8 @@ async function setup({ store = new Map(), subscribe = {}, now = at(16, 2), dataD
   return { app: new app.RocomSubscribe(), notify }
 }
 
-function receipt(notify, gid = '101', when = at(16, 2)) {
-  const raw = state.store.get(notify.groupNotifyKey(notify.slotKey(when), gid))
+function receipt(notify, gid = '101', when = at(16, 2), item = '国王球') {
+  const raw = state.store.get(notify.itemNotifyKey(notify.dayKey(when), gid, item))
   return raw ? JSON.parse(raw) : undefined
 }
 
@@ -161,7 +161,7 @@ test('空数据不会占用通知标记，开轮窗口之后仍补查并按群�
   assert.ok(notices().every((entry) => isAtAll(entry.message)))
   assert.ok(notices().every((entry) => entry.message[1] === '\n'))
   assert.equal(state.renders.length, 1)
-  assert.equal(state.store.has(notify.slotKey(state.now)), false)
+  assert.equal(state.store.has(notify.dayKey(state.now)), false)
   assert.equal(receipt(notify).mode, 'at_all')
   state.now = at(16, 11)
   await app.check()
@@ -271,7 +271,7 @@ test('渲染异常不阻断文字通知，也不导致重发', async () => {
   await app.check()
   await app.check()
   assert.equal(notices().length, 2)
-  assert.equal(state.store.size, 2)
+  assert.equal(state.store.size, 4)
 })
 
 test('一分钟调度不会重入尚未完成的检查', async () => {
@@ -340,14 +340,23 @@ test('重启后依靠持久化按群标记跳过成功群并继续未成功群',
   assert.ok(receipt(context.notify, '102'))
 })
 
-test('下一轮使用独立键，不受上一轮成功标记影响', async () => {
+test('下一轮同商品不再重复提醒，新商品仍会提醒', async () => {
   const { app } = await setup()
   await app.check()
+  assert.equal(notices().length, 2)
+
+  // 全天商品（rounds=[1,2,3,4]）在第四轮仍在售，但当天已提醒过，不再重复推送。
   state.now = at(20, 2)
-  state.snapshot = snapshot([goods({ rounds: [4] })], 4)
+  state.snapshot = snapshot([goods({ rounds: [1, 2, 3, 4] })], 4)
+  await app.check()
+  assert.equal(notices().length, 2)
+  assert.equal(state.store.size, 4)
+
+  // 第四轮新上架的「另一个」命中关键词商品属于当天首次出现，仍需提醒。
+  state.snapshot = snapshot([goods({ rounds: [1, 2, 3, 4] }), goods({ name: '国王球礼包', rounds: [4] })], 4)
   await app.check()
   assert.equal(notices().length, 4)
-  assert.equal(state.store.size, 4)
+  assert.ok(notices().slice(2).every((entry) => String(entry.message).includes('国王球礼包')))
 })
 
 test('默认延迟之前和非营业时间不抓取，秒数不提前向下取整', async () => {
@@ -376,7 +385,7 @@ test('重复群号不会造成同轮重复发送', async () => {
   const { app } = await setup({ subscribe: { groups: ['101', ' 101 ', 101, '00101', '1.01e2', ''] } })
   await app.check()
   assert.equal(notices().length, 1)
-  assert.equal(state.store.size, 1)
+  assert.equal(state.store.size, 2)
 })
 
 test('抓取异常有限重试，耗尽后不落成功标记且下一分钟可恢复', async () => {
@@ -415,7 +424,7 @@ test('去重写入失败在本进程不重复发送，恢复后补存成功回�
   await app.check()
   assert.equal(notices().length, 2)
   assert.equal(receipt(notify).status, 'sent')
-  assert.ok(state.writes.every((entry) => entry.options.EX > 0 && entry.options.EX <= 8 * 3600))
+  assert.ok(state.writes.every((entry) => entry.options.EX > 0 && entry.options.EX <= 26 * 3600))
 })
 
 
@@ -436,7 +445,7 @@ test('Redis 写入持续失败后重启仍使用本地回执，不能重复 @全
   state.failWrites = false
   await context.app.check()
   assert.equal(notices().length, 0)
-  assert.equal(store.size, 2)
+  assert.equal(store.size, 4)
   assert.equal(receipt(context.notify).mode, 'at_all')
 })
 

@@ -1,6 +1,6 @@
 import { BaseApp, log, config } from '../components/index.js'
 import { fetchCurrentGoods, activeSlot, fmtLeft } from '../models/merchant.js'
-import { slotKey, groupNotifyKey, alreadyNotified, markNotified, fetchMatched } from '../models/notify.js'
+import { slotKey, groupNotifyKey, dayKey, itemNotifyKey, alreadyNotified, markNotified, flushPendingReceipts, fetchMatched } from '../models/notify.js'
 import { isSendSuccess } from '../models/activity-reminder.js'
 import { renderMerchant } from '../render/merchant-renderer.js'
 
@@ -57,7 +57,12 @@ export class RocomSubscribe extends BaseApp {
       for (const gid of groups) {
         if (!(await alreadyNotified(groupNotifyKey(key, gid)))) pending.push(gid)
       }
-      if (!pending.length || !isCurrent()) return
+      if (!pending.length) {
+        // 本轮已全部提醒过：仅补存尚未同步的商品级回执，避免跨轮重复推送。
+        await flushPendingReceipts().catch(() => {})
+        return
+      }
+      if (!isCurrent()) return
 
       const res = await fetchMatched(fetchCurrentGoods, now)
       if (!isCurrent()) return
@@ -69,16 +74,47 @@ export class RocomSubscribe extends BaseApp {
         }
         return
       }
+
+      // 按「日期 + 商品 + 群」去重：整天/跨轮商品当天只在首次出现时提醒，
+      // 本轮新上架的商品仍会照常命中，不会被前几轮的记录挡住。
+      const day = dayKey(now)
+      const seen = new Map()
+      const fresh = {}
+      for (const gid of pending) {
+        const names = []
+        for (const good of res.matched) {
+          const itemKey = itemNotifyKey(day, gid, good.name)
+          if (!itemKey) continue
+          let hit = seen.get(itemKey)
+          if (hit === undefined) {
+            hit = await alreadyNotified(itemKey)
+            seen.set(itemKey, hit)
+          }
+          if (!hit) names.push(good.name)
+        }
+        if (names.length) fresh[gid] = names
+      }
+
+      const freshNames = [...new Set(Object.values(fresh).flat())]
+      if (!freshNames.length) {
+        const reason = '本轮订阅商品当天均已提醒过'
+        if (this.waiting !== key + reason) {
+          log.i(slot.name + ' ' + reason + '，本轮不再重复推送')
+          this.waiting = key + reason
+        }
+        return
+      }
       this.waiting = null
 
-      const hits = res.matched.map((g) => g.name).join('、')
-      const msg = ['远行商人 ' + slot.name + ' 本轮在售，命中订阅：' + hits]
       const bot = this.Bot || globalThis.Bot
       const delivered = []
       let failed = 0
 
       for (const gid of pending) {
         if (!isCurrent()) break
+        const names = fresh[gid]
+        if (!names || !names.length) continue
+        const msg = ['远行商人 ' + slot.name + ' 本轮在售，命中订阅：' + names.join('、')]
         try {
           const group = bot?.pickGroup(Number(gid) || gid)
           if (!group) throw new Error('当前机器人无法访问该群')
@@ -100,6 +136,7 @@ export class RocomSubscribe extends BaseApp {
           }
 
           delivered.push({ gid, group })
+          // 轮次级标记用于同轮内停止每分钟重复抓取；商品级标记负责跨轮去重。
           try {
             await markNotified(groupNotifyKey(key, gid), {
               mode,
@@ -107,7 +144,21 @@ export class RocomSubscribe extends BaseApp {
               messageId: result?.message_id || result?.data?.message_id
             })
           } catch (err) {
-            log.w('群 ' + gid + ' 提醒已发送，去重持久化失败，将重试保存：' + err.message)
+            log.w('群 ' + gid + ' 提醒已发送，轮次标记持久化失败：' + err.message)
+          }
+          for (const name of names) {
+            const itemKey = itemNotifyKey(day, gid, name)
+            if (!itemKey) continue
+            try {
+              await markNotified(itemKey, {
+                name,
+                mode,
+                atAllError,
+                messageId: result?.message_id || result?.data?.message_id
+              })
+            } catch (err) {
+              log.w('群 ' + gid + ' 商品「' + name + '」已发送，去重持久化失败：' + err.message)
+            }
           }
           log.i('群 ' + gid + ' ' + slot.name + ' 提醒已发送，方式：' + mode)
         } catch (err) {

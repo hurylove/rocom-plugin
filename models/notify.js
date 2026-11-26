@@ -5,7 +5,8 @@ import { config, dataDir, log } from '../components/index.js'
 import { writeReminderStateAtomic } from './activity-reminder.js'
 
 const PREFIX = 'rocom:notify:'
-const TTL = 8 * 3600
+// 按「日期 + 商品」记账，需覆盖整个营业日，避免整天商品在轮次间过期重发。
+const TTL = 26 * 3600
 const pad = (n) => String(n).padStart(2, '0')
 const receiptPath = path.join(dataDir, 'merchant_notify_receipts.json')
 
@@ -19,6 +20,19 @@ export function groupNotifyKey(key, groupId) {
   const raw = String(groupId ?? '').trim()
   const gid = String(Number(raw) || raw)
   return key && gid ? key + ':group:' + gid : null
+}
+
+/** 当天基键（不含轮次）：跨轮商品按日去重，整天只在首次出现时提醒。 */
+export function dayKey(now = new Date()) {
+  return PREFIX + now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate())
+}
+
+/** 单个商品当天在某群的去重键；键含商品名，轮内新增商品照常提醒。 */
+export function itemNotifyKey(day, groupId, itemName) {
+  const raw = String(groupId ?? '').trim()
+  const gid = String(Number(raw) || raw)
+  const name = String(itemName ?? '').trim()
+  return day && gid && name ? day + ':group:' + gid + ':item:' + encodeURIComponent(name) : null
 }
 
 const local = new Map()
@@ -96,6 +110,21 @@ export async function alreadyNotified(key) {
   const exists = Boolean(await redis.exists(key))
   if (exists) local.set(key, { expiresAt: Date.now() + TTL * 1000, pending: false })
   return exists
+}
+
+/** 补存本地待同步回执；轮次级标记提前返回时也要把商品级记录落盘。 */
+export async function flushPendingReceipts() {
+  loadLocal()
+  let failed = 0
+  for (const [key, record] of local) {
+    if (!record?.pending || record.expiresAt <= Date.now()) continue
+    try {
+      await saveReceipt(key, record)
+    } catch {
+      failed++
+    }
+  }
+  return failed
 }
 
 export async function markNotified(key, receipt = {}, ttl = TTL) {
