@@ -10,9 +10,9 @@ const empty={available:true,cacheStale:false,schemaVersion:2,source:{kind:'wiki-
 let sequence=0
 async function app(view=empty){
   const replies=[],calls={updates:0};class BaseApp{constructor(options){this.rule=options.rule;this.task=options.task}async checkGroup(){return true}}
-  globalThis.__activityTestDeps={BaseApp,log:{i(){},e(){}},getActivityOverview:()=>view,getLocalActivityOverview:()=>view,updateActivityData:async()=>{calls.updates++;return view},renderActivityOverview:async()=>null}
+  globalThis.__activityTestDeps={BaseApp,log:{i(){},w(){},e(){}},getActivityOverview:()=>view,getLocalActivityOverview:()=>view,updateActivityData:async()=>{calls.updates++;return view},getActivityCalendar:async()=>({ok:false,reason:'test-offline'}),calendarSegment:()=>null}
   const source=fs.readFileSync(new URL('../apps/activity-overview.js',import.meta.url),'utf8').split("\n").filter(line=>!line.startsWith('import ')).join("\n")
-  const body='const {BaseApp,log,getActivityOverview,getLocalActivityOverview,updateActivityData,renderActivityOverview}=globalThis.__activityTestDeps;'+source+'// '+sequence++
+  const body='const {BaseApp,log,getActivityOverview,getLocalActivityOverview,updateActivityData,getActivityCalendar,calendarSegment}=globalThis.__activityTestDeps;'+source+'// '+sequence++
   const {RocomActivityOverview}=await import('data:text/javascript;base64,'+Buffer.from(body).toString('base64'))
   return {instance:new RocomActivityOverview(),calls,event:{reply:async text=>{replies.push(text);return true}},replies}
 }
