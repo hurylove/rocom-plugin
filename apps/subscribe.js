@@ -1,5 +1,5 @@
 import { BaseApp, log, config } from '../components/index.js'
-import { fetchCurrentGoods, activeSlot, fmtLeft } from '../models/merchant.js'
+import { fetchCurrentGoods, activeSlot, fmtLeft, inFetchWindow, FETCH_WINDOW_MINUTES } from '../models/merchant.js'
 import { slotKey, groupNotifyKey, dayKey, itemNotifyKey, alreadyNotified, markNotified, flushPendingReceipts, fetchMatched } from '../models/notify.js'
 import { isSendSuccess } from '../models/activity-reminder.js'
 import { renderMerchant } from '../render/merchant-renderer.js'
@@ -63,6 +63,15 @@ export class RocomSubscribe extends BaseApp {
         return
       }
       if (!isCurrent()) return
+
+      // 命中记录未补齐时，窗口外不再抓取，避免每轮空转上百次请求。
+      if (!inFetchWindow(now)) {
+        if (this.windowSkipped !== key) {
+          log.i(slot.name + ' 已超出每小时前 ' + FETCH_WINDOW_MINUTES + ' 分钟的补查窗口，本轮不再重复抓取')
+          this.windowSkipped = key
+        }
+        return
+      }
 
       const res = await fetchMatched(fetchCurrentGoods, now)
       if (!isCurrent()) return

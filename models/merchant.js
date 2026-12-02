@@ -42,6 +42,17 @@ export function fmtLeft(ms) {
   return (h ? h + '小时' : '') + m + '分钟'
 }
 
+/**
+ * 采集窗口：每小时前 15 分钟才允许抓取。
+ * 货物按轮次上架，轮首过后极少变动，窗口外每轮补查 2 次足够；
+ * 原先每分钟抓一次累计逾两万条日志，对源站也是无谓请求。
+ */
+export const FETCH_WINDOW_MINUTES = 15
+
+export function inFetchWindow(now = new Date()) {
+  return beijing(now).getUTCMinutes() < FETCH_WINDOW_MINUTES
+}
+
 const decode = (value) => String(value)
   .replaceAll('&amp;', '&').replaceAll('&lt;', '<').replaceAll('&gt;', '>')
   .replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&nbsp;', ' ')
@@ -153,8 +164,16 @@ export function parseMerchantSnapshot(html, now = new Date()) {
   return result
 }
 
-export async function fetchCurrentGoods(now = new Date()) {
-  if (!activeSlot(now)) return parseMerchantSnapshot(null, now)
+/** 短时缓存：轮内数据变动极少，避免连续手动查询与订阅检查重复打源站。 */
+const CACHE_TTL_MS = 60 * 1000
+let cache = { at: 0, slotId: null, data: null }
+
+export async function fetchCurrentGoods(now = new Date(), { force = false } = {}) {
+  const slot = activeSlot(now)
+  if (!slot) return parseMerchantSnapshot(null, now)
+  if (!force && cache.data && cache.slotId === slot.id && now.getTime() - cache.at < CACHE_TTL_MS) {
+    return { ...cache.data, cacheHit: true }
+  }
   const response = await fetch(DATA_URL, {
     headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'text/html' },
     cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(15000)
@@ -162,6 +181,9 @@ export async function fetchCurrentGoods(now = new Date()) {
   if (!response.ok) throw new Error('请求失败 HTTP ' + response.status + '：' + DATA_URL)
   const result = parseMerchantSnapshot(await response.text(), now)
   if (result.notice) log.w(result.notice)
-  else log.i('从好游快爆抓取 ' + result.goods.length + ' 件当前轮次货物')
+  else {
+    cache = { at: now.getTime(), slotId: slot.id, data: result }
+    log.i('从好游快爆抓取 ' + result.goods.length + ' 件当前轮次货物')
+  }
   return result
 }
